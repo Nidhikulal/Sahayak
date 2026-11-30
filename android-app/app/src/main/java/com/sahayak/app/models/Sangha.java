@@ -14,6 +14,8 @@ public class Sangha implements Serializable {
     private String city;
     private String district;
     private String fullAddress;
+    private double latitude = 12.8756;
+    private double longitude = 74.8432;
     private String shortDescription;
     private String fullDescription;
     private String contactPhone;
@@ -37,6 +39,28 @@ public class Sangha implements Serializable {
         this.city = city;
         this.district = district;
         this.fullAddress = fullAddress;
+        this.latitude = 12.8756;
+        this.longitude = 74.8432;
+        this.shortDescription = shortDescription;
+        this.fullDescription = fullDescription;
+        this.contactPhone = contactPhone;
+        this.contactEmail = contactEmail;
+        this.approvalStatus = approvalStatus;
+        this.assistanceActivities = new ArrayList<>();
+        this.rating = 4.8;
+        this.totalBeneficiariesHelped = 120;
+    }
+
+    public Sangha(String sanghaId, String name, String registrationNo, String locality, String city, String district, String fullAddress, double latitude, double longitude, String shortDescription, String fullDescription, String contactPhone, String contactEmail, String approvalStatus) {
+        this.sanghaId = sanghaId;
+        this.name = name;
+        this.registrationNo = registrationNo;
+        this.locality = locality;
+        this.city = city;
+        this.district = district;
+        this.fullAddress = fullAddress;
+        this.latitude = latitude;
+        this.longitude = longitude;
         this.shortDescription = shortDescription;
         this.fullDescription = fullDescription;
         this.contactPhone = contactPhone;
@@ -117,6 +141,22 @@ public class Sangha implements Serializable {
 
     public void setFullAddress(String fullAddress) {
         this.fullAddress = fullAddress;
+    }
+
+    public double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(double latitude) {
+        this.latitude = latitude;
+    }
+
+    public double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(double longitude) {
+        this.longitude = longitude;
     }
 
     public String getShortDescription() {

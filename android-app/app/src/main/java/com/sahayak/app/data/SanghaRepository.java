@@ -1,5 +1,7 @@
 package com.sahayak.app.data;
 
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.sahayak.app.models.Sangha;
 import com.sahayak.app.models.User;
 
@@ -101,6 +103,51 @@ public class SanghaRepository {
                 User.STATUS_PENDING
         );
         sanghaList.add(s4);
+
+        // Sync any newly registered/approved Sanghas from Firebase Firestore
+        syncFromFirebase();
+    }
+
+    private void syncFromFirebase() {
+        try {
+            FirebaseFirestore.getInstance()
+                    .collection("sanghas")
+                    .get()
+                    .addOnSuccessListener(query -> {
+                        for (QueryDocumentSnapshot doc : query) {
+                            String id = doc.getString("sanghaId");
+                            if (id == null) id = doc.getId();
+                            if (getSanghaById(id) == null) {
+                                String name = doc.getString("name") != null ? doc.getString("name") : doc.getString("organizationName");
+                                String reg = doc.getString("registrationNo");
+                                String loc = doc.getString("locality");
+                                String city = doc.getString("city");
+                                String dist = doc.getString("district");
+                                String addr = doc.getString("address") != null ? doc.getString("address") : doc.getString("fullAddress");
+                                String desc = doc.getString("description") != null ? doc.getString("description") : doc.getString("fullDescription");
+                                String mobile = doc.getString("mobile") != null ? doc.getString("mobile") : doc.getString("contactPhone");
+                                String email = doc.getString("email") != null ? doc.getString("email") : doc.getString("contactEmail");
+                                String status = doc.getString("status");
+
+                                Sangha s = new Sangha(
+                                        id,
+                                        name != null ? name : "Sangha Organization",
+                                        reg != null ? reg : "REG-2026",
+                                        loc != null ? loc : "",
+                                        city != null ? city : "Mangaluru",
+                                        dist != null ? dist : "Dakshina Kannada",
+                                        addr != null ? addr : "",
+                                        desc != null ? desc : "",
+                                        desc != null ? desc : "",
+                                        mobile != null ? mobile : "",
+                                        email != null ? email : "",
+                                        status != null ? status : User.STATUS_APPROVED
+                                );
+                                sanghaList.add(s);
+                            }
+                        }
+                    });
+        } catch (Exception ignored) {}
     }
 
     public static synchronized SanghaRepository getInstance() {

@@ -1,7 +1,6 @@
 package com.sahayak.app.citizen;
 
 import android.Manifest;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -20,6 +19,7 @@ import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -35,6 +35,7 @@ import com.google.android.gms.location.Priority;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
+import com.google.firebase.firestore.FirebaseFirestore;
 import com.sahayak.app.R;
 import com.sahayak.app.data.NotificationRepository;
 import com.sahayak.app.data.SessionManager;
@@ -55,7 +56,8 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
     private AutoCompleteTextView actvGender, actvCategory;
     private CheckBox cbConsent;
     private TextView tvAttachedFilesList;
-    private MaterialButton btnSelectMapLocation;
+    private MaterialButton btnSelectMapLocation, btnReviewSubmit;
+    private ProgressBar progressBar;
 
     private final List<String> attachedFiles = new ArrayList<>();
     private SessionManager sessionManager;
@@ -143,6 +145,12 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
         cbConsent = findViewById(R.id.cbConsent);
         tvAttachedFilesList = findViewById(R.id.tvAttachedFilesList);
         btnSelectMapLocation = findViewById(R.id.btnSelectMapLocation);
+        btnReviewSubmit = findViewById(R.id.btnReviewSubmit);
+
+        progressBar = findViewById(R.id.progressBar);
+        if (progressBar == null) {
+            progressBar = new ProgressBar(this);
+        }
 
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         btnSelectMapLocation.setOnClickListener(v -> showMapPickerDialog());
@@ -153,7 +161,7 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
         findViewById(R.id.btnUploadPhoto).setOnClickListener(uploadListener);
         findViewById(R.id.btnUploadDoc).setOnClickListener(uploadListener);
 
-        findViewById(R.id.btnReviewSubmit).setOnClickListener(v -> reviewAndSubmit());
+        btnReviewSubmit.setOnClickListener(v -> reviewAndSubmit());
     }
 
     private void setupDropdowns() {
@@ -551,6 +559,7 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
         String cName = user != null ? user.getFullName() : "Citizen";
 
         AssistanceRequest r = new AssistanceRequest();
+        r.requestId = "REQ-" + System.currentTimeMillis();
         r.citizenId = cId;
         r.citizenName = cName;
         r.beneficiaryName = bName;
@@ -571,34 +580,74 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
         r.evidenceDocuments = new ArrayList<>(attachedFiles);
         r.targetAmount = 10000;
         r.raisedAmount = 0;
+        r.status = "Pending Assignment";
+        r.assignedSanghaId = null;
+        r.assignedSanghaName = "Pending Assignment";
+        r.createdAt = System.currentTimeMillis();
+        r.updatedAt = System.currentTimeMillis();
 
-        AssistanceRequest submitted = MockRequestRepository.submit(r);
+        if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
+        if (btnReviewSubmit != null) btnReviewSubmit.setEnabled(false);
 
-        // Send Notification
-        notificationRepository.addNotification(
-                cId,
-                "Request Submitted: " + submitted.requestId,
-                "Your request for " + bName + " (" + category + ") has been assigned to " + submitted.assignedSanghaName + " for verification.",
-                "REQUEST_UPDATE"
-        );
+        // Save directly to Firestore collection "beneficiary_requests"
+        FirebaseFirestore.getInstance().collection("beneficiary_requests")
+                .document(r.requestId)
+                .set(r)
+                .addOnSuccessListener(unused -> {
+                    // After successfully saving, trigger nearest-Sangha identification and assignment
+                    SanghaLocationRouter.SanghaMatchResult match = SanghaLocationRouter.findNearestEligibleSangha(r, null);
+                    if (match != null) {
+                        r.assignedSanghaId = match.sanghaId;
+                        r.assignedSanghaName = match.sanghaName;
+                        r.status = RequestStatus.ASSIGNED;
+                    } else {
+                        r.assignedSanghaId = null;
+                        r.assignedSanghaName = "No Nearby Sangha Available";
+                        r.status = RequestStatus.SUBMITTED;
+                    }
+                    r.updatedAt = System.currentTimeMillis();
 
-        // Success Dialog
-        String successMsg = "Request ID: " + submitted.requestId + "\n" +
-                "Status: " + RequestStatus.friendlyLabel(submitted.status) + "\n" +
-                "Assigned Sangha: " + submitted.assignedSanghaName;
+                    // Update Firestore with assigned Sangha
+                    FirebaseFirestore.getInstance().collection("beneficiary_requests")
+                            .document(r.requestId)
+                            .set(r);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Assistance Request Submitted!")
-                .setMessage(successMsg)
-                .setCancelable(false)
-                .setPositiveButton("Track Request", (dialog, which) -> {
-                    Intent intent = new Intent(ReportBeneficiaryActivity.this, RequestDetailsActivity.class);
-                    intent.putExtra("REQUEST_ID", submitted.requestId);
-                    startActivity(intent);
-                    finish();
+                    // Also sync to MockRequestRepository
+                    MockRequestRepository.getAllRequests().add(0, r);
+
+                    // Send notification
+                    notificationRepository.addNotification(
+                            cId,
+                            "Request Submitted: " + r.requestId,
+                            "Your request for " + bName + " (" + category + ") has been assigned to " + r.assignedSanghaName + ".",
+                            "REQUEST_UPDATE"
+                    );
+
+                    if (progressBar != null) progressBar.setVisibility(View.GONE);
+
+                    // Display success message ONLY after Firebase confirms saving
+                    String successMsg = "Request ID: " + r.requestId + "\n" +
+                            "Status: " + RequestStatus.friendlyLabel(r.status) + "\n" +
+                            "Assigned Sangha: " + r.assignedSanghaName;
+
+                    new AlertDialog.Builder(this)
+                            .setTitle("Assistance Request Submitted Successfully!")
+                            .setMessage(successMsg)
+                            .setCancelable(false)
+                            .setPositiveButton("Track Request", (dialog, which) -> {
+                                Intent intent = new Intent(ReportBeneficiaryActivity.this, RequestDetailsActivity.class);
+                                intent.putExtra("REQUEST_ID", r.requestId);
+                                startActivity(intent);
+                                finish();
+                            })
+                            .setNegativeButton("Back to Dashboard", (dialog, which) -> finish())
+                            .show();
                 })
-                .setNegativeButton("Back to Dashboard", (dialog, which) -> finish())
-                .show();
+                .addOnFailureListener(e -> {
+                    if (progressBar != null) progressBar.setVisibility(View.GONE);
+                    if (btnReviewSubmit != null) btnReviewSubmit.setEnabled(true);
+                    Toast.makeText(ReportBeneficiaryActivity.this, "Failed to save application to Firebase: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
     }
 
     private void clearErrors() {

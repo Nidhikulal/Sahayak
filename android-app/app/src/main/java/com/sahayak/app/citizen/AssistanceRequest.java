@@ -29,6 +29,11 @@ public class AssistanceRequest implements Serializable {
     public String rejectionReason;    // optional
     public String assignedSanghaId;
     public String assignedSanghaName;
+    public List<String> rejectedSanghaIds = new ArrayList<>();
+    public int forwardingAttempts = 0;
+    public long assignedAt = 0L;
+    public long lastForwardedAt = 0L;
+    public List<String> assignmentHistory = new ArrayList<>();
     public List<String> evidenceDocuments = new ArrayList<>();
     public long createdAt;            // millis
     public long updatedAt;
@@ -38,6 +43,9 @@ public class AssistanceRequest implements Serializable {
     public AssistanceRequest() {
         this.createdAt = System.currentTimeMillis();
         this.updatedAt = System.currentTimeMillis();
+        this.assignedAt = System.currentTimeMillis();
+        this.rejectedSanghaIds = new ArrayList<>();
+        this.assignmentHistory = new ArrayList<>();
         this.evidenceDocuments = new ArrayList<>();
     }
 

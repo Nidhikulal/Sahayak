@@ -660,4 +660,33 @@ app.listen(PORT, () => {
   console.log(`🔥 Firebase Project: ${FIREBASE_PROJECT_ID}`);
   console.log(`⚙️  SMTP Pass status: ${SENDER_PASS ? 'CONFIGURED ✅' : 'NOT SET ⚠️'}`);
   console.log(`======================================================\n`);
+  ensureBeneficiaryRequestsCollection();
 });
+
+async function ensureBeneficiaryRequestsCollection() {
+  try {
+    const docId = 'REQ-DEMO-INIT';
+    const data = {
+      requestId: docId,
+      beneficiaryName: 'Sample Beneficiary',
+      locality: 'Vamanjoor',
+      city: 'Mangaluru',
+      district: 'Dakshina Kannada',
+      state: 'Karnataka',
+      pincode: '575028',
+      latitude: 12.9141,
+      longitude: 74.8856,
+      assistanceType: 'Medical Treatment',
+      description: 'Sample initial request to initialize beneficiary_requests collection.',
+      status: 'Pending Assignment',
+      assignedSanghaId: null,
+      assignedSanghaName: 'Pending Assignment',
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    await patchFirestoreDoc('beneficiary_requests', docId, data);
+    console.log('✅ Firestore collection "beneficiary_requests" created and initialized successfully.');
+  } catch (err) {
+    console.warn('⚠️ Could not auto-initialize beneficiary_requests collection:', err.message);
+  }
+}

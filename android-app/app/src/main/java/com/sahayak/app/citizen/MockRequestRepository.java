@@ -1,146 +1,57 @@
 package com.sahayak.app.citizen;
 
-import com.sahayak.app.data.SanghaRepository;
-import com.sahayak.app.models.Sangha;
+import android.util.Log;
+
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * In-memory singleton repository for {@link AssistanceRequest} objects.
- * Acts as the single source of truth for all requests throughout the app session.
- * Pre-populated with demo data for testing.
+ * Singleton repository for {@link AssistanceRequest} objects.
+ * Persists all beneficiary requests and location data in Firebase Firestore collection "beneficiary_requests".
+ * Automatically routes requests to the geographically nearest Sangha and handles automatic cascading forwarding on rejection.
  */
 public final class MockRequestRepository {
 
+    private static final String TAG = "MockRequestRepo";
     private static final List<AssistanceRequest> requests = new ArrayList<>();
 
     static {
-        // --- Demo Request 1: Under Verification ---
-        AssistanceRequest r1 = new AssistanceRequest();
-        r1.requestId = "REQ-2026-0001";
-        r1.citizenId = "usr-cit-001";
-        r1.citizenName = "Ramesh Kumar";
-        r1.beneficiaryName = "Shantha Bai";
-        r1.age = 72;
-        r1.gender = "Female";
-        r1.houseAddress = "12/4 MG Road";
-        r1.locality = "Kadri";
-        r1.city = "Mangaluru";
-        r1.district = "Dakshina Kannada";
-        r1.pincode = "575002";
-        r1.latitude = 12.8756;
-        r1.longitude = 74.8432;
-        r1.assistanceType = "Support for Elderly People";
-        r1.description = "Elderly widow living alone, requires regular medical support and grocery assistance.";
-        r1.reporterRelationship = "Neighbour";
-        r1.consentConfirmed = true;
-        r1.status = RequestStatus.UNDER_VERIFICATION;
-        r1.assignedSanghaId = "SNG-001";
-        r1.assignedSanghaName = "Seva Bharathi Community Welfare Trust";
-        r1.targetAmount = 15000;
-        r1.raisedAmount = 4500;
-        requests.add(r1);
+        // Sync from Firebase Firestore collection "beneficiary_requests" on startup
+        syncFromFirestore();
+    }
 
-        // --- Demo Request 2: Verified / In-Progress ---
-        AssistanceRequest r2 = new AssistanceRequest();
-        r2.requestId = "REQ-2026-0002";
-        r2.citizenId = "usr-cit-001";
-        r2.citizenName = "Ramesh Kumar";
-        r2.beneficiaryName = "Mohan Das";
-        r2.age = 45;
-        r2.gender = "Male";
-        r2.houseAddress = "7/B Jyothi Nagar";
-        r2.locality = "Kodialbail";
-        r2.city = "Mangaluru";
-        r2.district = "Dakshina Kannada";
-        r2.pincode = "575003";
-        r2.latitude = 12.8601;
-        r2.longitude = 74.8352;
-        r2.assistanceType = "Medical Treatment";
-        r2.description = "Patient requires dialysis treatment twice a week. Family unable to afford recurring medical expenses.";
-        r2.reporterRelationship = "Friend";
-        r2.consentConfirmed = true;
-        r2.status = RequestStatus.IN_PROGRESS;
-        r2.assignedSanghaId = "SNG-002";
-        r2.assignedSanghaName = "Karuna Social Support & Care Sangha";
-        r2.targetAmount = 50000;
-        r2.raisedAmount = 22000;
-        requests.add(r2);
-
-        // --- Demo Request 3: Completed ---
-        AssistanceRequest r3 = new AssistanceRequest();
-        r3.requestId = "REQ-2026-0003";
-        r3.citizenId = "usr-cit-001";
-        r3.citizenName = "Ramesh Kumar";
-        r3.beneficiaryName = "Kavitha K";
-        r3.age = 34;
-        r3.gender = "Female";
-        r3.houseAddress = "Near Bus Stop, 3rd Cross";
-        r3.locality = "Surathkal";
-        r3.city = "Mangaluru";
-        r3.district = "Dakshina Kannada";
-        r3.pincode = "575014";
-        r3.assistanceType = "Groceries and Food";
-        r3.description = "Single mother with two children, lost job during illness. Needs monthly grocery support.";
-        r3.reporterRelationship = "Self";
-        r3.consentConfirmed = true;
-        r3.status = RequestStatus.COMPLETED;
-        r3.assignedSanghaId = "SNG-001";
-        r3.assignedSanghaName = "Seva Bharathi Community Welfare Trust";
-        r3.targetAmount = 8000;
-        r3.raisedAmount = 8000;
-        requests.add(r3);
-
-        // --- Demo Request 4: Assigned to SNG-001 (for Sangha dashboard) ---
-        AssistanceRequest r4 = new AssistanceRequest();
-        r4.requestId = "REQ-2026-0004";
-        r4.citizenId = "usr-cit-002";
-        r4.citizenName = "Priya Shenoy";
-        r4.beneficiaryName = "Raju Poojary";
-        r4.age = 60;
-        r4.gender = "Male";
-        r4.houseAddress = "15, 4th Main, Derebail";
-        r4.locality = "Derebail";
-        r4.city = "Mangaluru";
-        r4.district = "Dakshina Kannada";
-        r4.pincode = "575006";
-        r4.assistanceType = "Financial Assistance";
-        r4.description = "Retired daily-wage worker with no income after injury. Needs urgent financial help for rent and food.";
-        r4.reporterRelationship = "Relative";
-        r4.consentConfirmed = true;
-        r4.status = RequestStatus.ASSIGNED;
-        r4.assignedSanghaId = "SNG-001";
-        r4.assignedSanghaName = "Seva Bharathi Community Welfare Trust";
-        r4.targetAmount = 12000;
-        r4.raisedAmount = 0;
-        requests.add(r4);
-
-        // --- Demo Request 5: Rejected ---
-        AssistanceRequest r5 = new AssistanceRequest();
-        r5.requestId = "REQ-2026-0005";
-        r5.citizenId = "usr-cit-002";
-        r5.citizenName = "Priya Shenoy";
-        r5.beneficiaryName = "Unknown Person";
-        r5.age = 50;
-        r5.gender = "Male";
-        r5.houseAddress = "Unknown Address";
-        r5.locality = "Mangaluru City";
-        r5.city = "Mangaluru";
-        r5.district = "Dakshina Kannada";
-        r5.pincode = "575001";
-        r5.assistanceType = "Other Emergency Needs";
-        r5.description = "Insufficient details provided for verification.";
-        r5.reporterRelationship = "Unknown";
-        r5.consentConfirmed = true;
-        r5.status = RequestStatus.REJECTED;
-        r5.rejectionReason = "Beneficiary address verification unconfirmed by Sangha field visit.";
-        r5.assignedSanghaId = "SNG-002";
-        r5.assignedSanghaName = "Karuna Social Support & Care Sangha";
-        r5.targetAmount = 5000;
-        r5.raisedAmount = 0;
-        requests.add(r5);
+    private static void syncFromFirestore() {
+        try {
+            FirebaseFirestore.getInstance()
+                    .collection("beneficiary_requests")
+                    .get()
+                    .addOnSuccessListener(query -> {
+                        for (QueryDocumentSnapshot doc : query) {
+                            AssistanceRequest r = doc.toObject(AssistanceRequest.class);
+                            if (r != null && r.requestId != null) {
+                                boolean found = false;
+                                for (int i = 0; i < requests.size(); i++) {
+                                    if (requests.get(i).requestId.equals(r.requestId)) {
+                                        requests.set(i, r);
+                                        found = true;
+                                        break;
+                                    }
+                                }
+                                if (!found) {
+                                    requests.add(0, r);
+                                }
+                            }
+                        }
+                        Log.d(TAG, "Synced " + query.size() + " requests from Firestore beneficiary_requests.");
+                    })
+                    .addOnFailureListener(e -> Log.e(TAG, "Failed to sync from Firestore beneficiary_requests: " + e.getMessage()));
+        } catch (Exception e) {
+            Log.e(TAG, "Error in syncFromFirestore: " + e.getMessage());
+        }
     }
 
     private MockRequestRepository() {}
@@ -178,10 +89,8 @@ public final class MockRequestRepository {
     }
 
     /**
-     * Submits a new {@link AssistanceRequest}, assigns a request ID, sets initial status,
-     * and auto-assigns the first approved Sangha from {@link SanghaRepository}.
-     *
-     * @return the submitted request (mutated in place)
+     * Submits a new {@link AssistanceRequest}, assigns a request ID, persists to Firebase Firestore collection "beneficiary_requests",
+     * and automatically routes it to the geographically nearest eligible and admin-approved Sangha.
      */
     public static synchronized AssistanceRequest submit(AssistanceRequest request) {
         if (request.requestId == null || request.requestId.isEmpty()) {
@@ -191,50 +100,121 @@ public final class MockRequestRepository {
         request.status = RequestStatus.ASSIGNED;
         request.createdAt = System.currentTimeMillis();
         request.updatedAt = System.currentTimeMillis();
+        request.assignedAt = System.currentTimeMillis();
+        if (request.rejectedSanghaIds == null) {
+            request.rejectedSanghaIds = new ArrayList<>();
+        }
+        if (request.assignmentHistory == null) {
+            request.assignmentHistory = new ArrayList<>();
+        }
 
-        // Auto-assign the first available approved Sangha
+        // Automatically route to the geographically nearest eligible and admin-approved Sangha
         if (request.assignedSanghaId == null) {
-            List<Sangha> approved = SanghaRepository.getInstance().getApprovedSanghas();
-            if (!approved.isEmpty()) {
-                Sangha sangha = approved.get(0);
-                request.assignedSanghaId = sangha.getSanghaId();
-                request.assignedSanghaName = sangha.getName();
+            SanghaLocationRouter.SanghaMatchResult match = SanghaLocationRouter.findNearestEligibleSangha(request, request.rejectedSanghaIds);
+            if (match != null) {
+                request.assignedSanghaId = match.sanghaId;
+                request.assignedSanghaName = match.sanghaName;
+                request.assignmentHistory.add("Assigned to " + match.sanghaName + " (" + String.format(java.util.Locale.US, "%.1f", match.distanceKm) + " km)");
+            } else {
+                request.assignedSanghaId = null;
+                request.assignedSanghaName = "No Sangha Available";
+                request.status = RequestStatus.SUBMITTED;
+                request.assignmentHistory.add("No nearby eligible Sangha available.");
             }
         }
 
-        requests.add(request);
+        requests.add(0, request);
+
+        // Save complete beneficiary details and location info to Firebase Firestore collection "beneficiary_requests"
+        try {
+            FirebaseFirestore.getInstance()
+                    .collection("beneficiary_requests")
+                    .document(request.requestId)
+                    .set(request)
+                    .addOnSuccessListener(unused -> Log.d(TAG, "Submitted beneficiary request successfully saved to Firestore: " + request.requestId))
+                    .addOnFailureListener(e -> Log.e(TAG, "Failed to save submitted beneficiary request to Firestore: " + e.getMessage()));
+        } catch (Exception e) {
+            Log.e(TAG, "Exception saving submitted beneficiary request to Firestore: " + e.getMessage());
+        }
+
         return request;
     }
 
     /**
      * Increments the {@link AssistanceRequest#raisedAmount} of a request by the given amount.
-     * Called after a successful donation payment to reflect updated sponsorship progress.
-     *
-     * @param requestId the ID of the request to update
-     * @param amount    the amount to add to raisedAmount
      */
     public static synchronized void addRaisedAmount(String requestId, double amount) {
         AssistanceRequest request = getById(requestId);
         if (request != null) {
             request.raisedAmount += amount;
             request.updatedAt = System.currentTimeMillis();
+            try {
+                FirebaseFirestore.getInstance()
+                        .collection("beneficiary_requests")
+                        .document(requestId)
+                        .set(request)
+                        .addOnSuccessListener(unused -> Log.d(TAG, "Updated raisedAmount in Firestore for: " + requestId))
+                        .addOnFailureListener(e -> Log.e(TAG, "Failed to update raisedAmount in Firestore: " + e.getMessage()));
+            } catch (Exception e) {
+                Log.e(TAG, "Exception updating raisedAmount in Firestore: " + e.getMessage());
+            }
         }
     }
 
     /**
-     * Updates the status and optional note/rejection reason of a request.
-     *
-     * @param requestId the ID of the request to update
-     * @param status    the new status (see {@link RequestStatus})
-     * @param note      optional rejection reason or status note; ignored if null
+     * Updates the status and rejection reason of a request.
+     * If rejected, automatically forwards the request to the next nearest eligible Sangha and saves history to Firestore.
      */
     public static synchronized void updateStatus(String requestId, String status, String note) {
         AssistanceRequest request = getById(requestId);
         if (request != null) {
-            request.status = status;
+            if (RequestStatus.REJECTED.equalsIgnoreCase(status)) {
+                // Record current assigned Sangha as rejected
+                if (request.assignedSanghaId != null && !request.rejectedSanghaIds.contains(request.assignedSanghaId)) {
+                    request.rejectedSanghaIds.add(request.assignedSanghaId);
+                }
+                request.forwardingAttempts++;
+                request.lastForwardedAt = System.currentTimeMillis();
+
+                // Find next nearest eligible Sangha excluding already rejected Sanghas
+                SanghaLocationRouter.SanghaMatchResult nextMatch = SanghaLocationRouter.findNearestEligibleSangha(request, request.rejectedSanghaIds);
+                if (nextMatch != null) {
+                    String prevName = request.assignedSanghaName;
+                    request.assignedSanghaId = nextMatch.sanghaId;
+                    request.assignedSanghaName = nextMatch.sanghaName;
+                    request.status = RequestStatus.ASSIGNED;
+                    request.rejectionReason = "Rejected by " + prevName + (note != null && !note.isEmpty() ? ": " + note : "");
+                    if (request.assignmentHistory == null) request.assignmentHistory = new ArrayList<>();
+                    request.assignmentHistory.add("Forwarded to " + nextMatch.sanghaName + " (" + String.format(java.util.Locale.US, "%.1f", nextMatch.distanceKm) + " km) after rejection.");
+                } else {
+                    // No eligible Sanghas remain
+                    request.status = "No Sangha Available";
+                    request.assignedSanghaId = null;
+                    request.assignedSanghaName = "No Eligible Sangha Available";
+                    if (note != null) {
+                        request.rejectionReason = note;
+                    }
+                    if (request.assignmentHistory == null) request.assignmentHistory = new ArrayList<>();
+                    request.assignmentHistory.add("All eligible Sanghas rejected this request.");
+                }
+            } else {
+                request.status = status;
+                if (note != null) {
+                    request.rejectionReason = note;
+                }
+            }
             request.updatedAt = System.currentTimeMillis();
-            if (note != null) {
-                request.rejectionReason = note;
+
+            // Persist status update and assignment/forwarding history to Firebase Firestore collection "beneficiary_requests"
+            try {
+                FirebaseFirestore.getInstance()
+                        .collection("beneficiary_requests")
+                        .document(requestId)
+                        .set(request)
+                        .addOnSuccessListener(unused -> Log.d(TAG, "Updated request status in Firestore: " + requestId))
+                        .addOnFailureListener(e -> Log.e(TAG, "Failed to update request status in Firestore: " + e.getMessage()));
+            } catch (Exception e) {
+                Log.e(TAG, "Exception updating request status in Firestore: " + e.getMessage());
             }
         }
     }
