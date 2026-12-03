@@ -110,6 +110,7 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
         sessionManager = new SessionManager(this);
         notificationRepository = NotificationRepository.getInstance();
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
+        com.sahayak.app.data.SanghaRepository.getInstance().refreshFromFirebase();
 
         initViews();
         setupDropdowns();
@@ -589,65 +590,36 @@ public class ReportBeneficiaryActivity extends AppCompatActivity {
         if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
         if (btnReviewSubmit != null) btnReviewSubmit.setEnabled(false);
 
-        // Save directly to Firestore collection "beneficiary_requests"
-        FirebaseFirestore.getInstance().collection("beneficiary_requests")
-                .document(r.requestId)
-                .set(r)
-                .addOnSuccessListener(unused -> {
-                    // After successfully saving, trigger nearest-Sangha identification and assignment
-                    SanghaLocationRouter.SanghaMatchResult match = SanghaLocationRouter.findNearestEligibleSangha(r, null);
-                    if (match != null) {
-                        r.assignedSanghaId = match.sanghaId;
-                        r.assignedSanghaName = match.sanghaName;
-                        r.status = RequestStatus.ASSIGNED;
-                    } else {
-                        r.assignedSanghaId = null;
-                        r.assignedSanghaName = "No Nearby Sangha Available";
-                        r.status = RequestStatus.SUBMITTED;
-                    }
-                    r.updatedAt = System.currentTimeMillis();
+        // Submit via MockRequestRepository which automatically persists to Firestore and routes to nearest eligible admin-approved Sangha
+        MockRequestRepository.submit(r);
 
-                    // Update Firestore with assigned Sangha
-                    FirebaseFirestore.getInstance().collection("beneficiary_requests")
-                            .document(r.requestId)
-                            .set(r);
+        // Send notification
+        notificationRepository.addNotification(
+                cId,
+                "Request Submitted: " + r.requestId,
+                "Your request for " + bName + " (" + category + ") has been assigned to " + r.assignedSanghaName + ".",
+                "REQUEST_UPDATE"
+        );
 
-                    // Also sync to MockRequestRepository
-                    MockRequestRepository.getAllRequests().add(0, r);
+        if (progressBar != null) progressBar.setVisibility(View.GONE);
 
-                    // Send notification
-                    notificationRepository.addNotification(
-                            cId,
-                            "Request Submitted: " + r.requestId,
-                            "Your request for " + bName + " (" + category + ") has been assigned to " + r.assignedSanghaName + ".",
-                            "REQUEST_UPDATE"
-                    );
+        // Display success message
+        String successMsg = "Request ID: " + r.requestId + "\n" +
+                "Status: " + RequestStatus.friendlyLabel(r.status) + "\n" +
+                "Assigned Sangha: " + r.assignedSanghaName;
 
-                    if (progressBar != null) progressBar.setVisibility(View.GONE);
-
-                    // Display success message ONLY after Firebase confirms saving
-                    String successMsg = "Request ID: " + r.requestId + "\n" +
-                            "Status: " + RequestStatus.friendlyLabel(r.status) + "\n" +
-                            "Assigned Sangha: " + r.assignedSanghaName;
-
-                    new AlertDialog.Builder(this)
-                            .setTitle("Assistance Request Submitted Successfully!")
-                            .setMessage(successMsg)
-                            .setCancelable(false)
-                            .setPositiveButton("Track Request", (dialog, which) -> {
-                                Intent intent = new Intent(ReportBeneficiaryActivity.this, RequestDetailsActivity.class);
-                                intent.putExtra("REQUEST_ID", r.requestId);
-                                startActivity(intent);
-                                finish();
-                            })
-                            .setNegativeButton("Back to Dashboard", (dialog, which) -> finish())
-                            .show();
+        new AlertDialog.Builder(this)
+                .setTitle("Assistance Request Submitted Successfully!")
+                .setMessage(successMsg)
+                .setCancelable(false)
+                .setPositiveButton("Track Request", (dialog, which) -> {
+                    Intent intent = new Intent(ReportBeneficiaryActivity.this, RequestDetailsActivity.class);
+                    intent.putExtra("REQUEST_ID", r.requestId);
+                    startActivity(intent);
+                    finish();
                 })
-                .addOnFailureListener(e -> {
-                    if (progressBar != null) progressBar.setVisibility(View.GONE);
-                    if (btnReviewSubmit != null) btnReviewSubmit.setEnabled(true);
-                    Toast.makeText(ReportBeneficiaryActivity.this, "Failed to save application to Firebase: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                });
+                .setNegativeButton("Back to Dashboard", (dialog, which) -> finish())
+                .show();
     }
 
     private void clearErrors() {

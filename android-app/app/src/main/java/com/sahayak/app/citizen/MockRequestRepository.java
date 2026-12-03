@@ -56,17 +56,38 @@ public final class MockRequestRepository {
 
     private MockRequestRepository() {}
 
+    // Default response timeout: 48 hours (in milliseconds)
+    private static final long RESPONSE_TIMEOUT_MS = 48L * 60L * 60L * 1000L;
+
     /**
-     * Returns all requests in the repository.
+     * Checks if any assigned or pending request has exceeded the response timeout period (48 hours).
+     * If timed out, automatically marks it as rejected due to timeout and cascades forwarding to the next nearest Sangha.
+     */
+    public static synchronized void checkTimeouts() {
+        long now = System.currentTimeMillis();
+        for (AssistanceRequest r : requests) {
+            if (RequestStatus.ASSIGNED.equalsIgnoreCase(r.status) || RequestStatus.SUBMITTED.equalsIgnoreCase(r.status)) {
+                long referenceTime = r.lastForwardedAt > 0 ? r.lastForwardedAt : (r.assignedAt > 0 ? r.assignedAt : r.createdAt);
+                if (now - referenceTime > RESPONSE_TIMEOUT_MS) {
+                    updateStatus(r.requestId, RequestStatus.REJECTED, "Timeout: No response from Sangha within specified time (48 hours).");
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns all requests in the repository, after checking for response timeouts.
      */
     public static synchronized List<AssistanceRequest> getAllRequests() {
+        checkTimeouts();
         return new ArrayList<>(requests);
     }
 
     /**
-     * Returns all requests submitted by a specific citizen.
+     * Returns all requests submitted by a specific citizen, after checking for response timeouts.
      */
     public static synchronized List<AssistanceRequest> getMine(String citizenId) {
+        checkTimeouts();
         List<AssistanceRequest> result = new ArrayList<>();
         if (citizenId == null) return result;
         for (AssistanceRequest r : requests) {
@@ -78,9 +99,10 @@ public final class MockRequestRepository {
     }
 
     /**
-     * Returns the request with the given ID, or null if not found.
+     * Returns the request with the given ID, or null if not found, after checking for response timeouts.
      */
     public static synchronized AssistanceRequest getById(String requestId) {
+        checkTimeouts();
         if (requestId == null) return null;
         for (AssistanceRequest r : requests) {
             if (Objects.equals(requestId, r.requestId)) return r;
@@ -108,19 +130,18 @@ public final class MockRequestRepository {
             request.assignmentHistory = new ArrayList<>();
         }
 
-        // Automatically route to the geographically nearest eligible and admin-approved Sangha
-        if (request.assignedSanghaId == null) {
-            SanghaLocationRouter.SanghaMatchResult match = SanghaLocationRouter.findNearestEligibleSangha(request, request.rejectedSanghaIds);
-            if (match != null) {
-                request.assignedSanghaId = match.sanghaId;
-                request.assignedSanghaName = match.sanghaName;
-                request.assignmentHistory.add("Assigned to " + match.sanghaName + " (" + String.format(java.util.Locale.US, "%.1f", match.distanceKm) + " km)");
-            } else {
-                request.assignedSanghaId = null;
-                request.assignedSanghaName = "No Sangha Available";
-                request.status = RequestStatus.SUBMITTED;
-                request.assignmentHistory.add("No nearby eligible Sangha available.");
-            }
+        com.sahayak.app.data.SanghaRepository.getInstance().refreshFromFirebase();
+        SanghaLocationRouter.SanghaMatchResult match = SanghaLocationRouter.findNearestEligibleSangha(request, request.rejectedSanghaIds);
+        if (match != null) {
+            request.assignedSanghaId = match.sanghaId;
+            request.assignedSanghaName = match.sanghaName;
+            request.status = RequestStatus.ASSIGNED;
+            request.assignmentHistory.add("Assigned to " + match.sanghaName + " (" + String.format(java.util.Locale.US, "%.1f", match.distanceKm) + " km)");
+        } else {
+            request.assignedSanghaId = null;
+            request.assignedSanghaName = "No Sangha Available";
+            request.status = RequestStatus.SUBMITTED;
+            request.assignmentHistory.add("No nearby eligible Sangha available.");
         }
 
         requests.add(0, request);
@@ -176,7 +197,7 @@ public final class MockRequestRepository {
                 request.forwardingAttempts++;
                 request.lastForwardedAt = System.currentTimeMillis();
 
-                // Find next nearest eligible Sangha excluding already rejected Sanghas
+                com.sahayak.app.data.SanghaRepository.getInstance().refreshFromFirebase();
                 SanghaLocationRouter.SanghaMatchResult nextMatch = SanghaLocationRouter.findNearestEligibleSangha(request, request.rejectedSanghaIds);
                 if (nextMatch != null) {
                     String prevName = request.assignedSanghaName;
@@ -212,7 +233,7 @@ public final class MockRequestRepository {
                         .document(requestId)
                         .set(request)
                         .addOnSuccessListener(unused -> Log.d(TAG, "Updated request status in Firestore: " + requestId))
-                        .addOnFailureListener(e -> Log.e(TAG, "Failed to update request status in Firestore: " + e.getMessage()));
+                        .addOnFailureListener(e -> Log.e(TAG, "Failed to update request in Firestore: " + e.getMessage()));
             } catch (Exception e) {
                 Log.e(TAG, "Exception updating request status in Firestore: " + e.getMessage());
             }

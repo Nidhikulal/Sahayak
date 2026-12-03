@@ -409,6 +409,9 @@ app.get('/api/admin/accept', async (req, res) => {
     contactPerson: appData.contactPerson || '',
     district: appData.district || '',
     locality: appData.locality || '',
+    city: appData.city || appData.locality || '',
+    pincode: appData.pincode || '',
+    state: appData.state || '',
     address: appData.address || '',
     description: appData.description || '',
     tempPassword: regPassword,
@@ -416,6 +419,11 @@ app.get('/api/admin/accept', async (req, res) => {
     passwordSet: true,
     createdAt: now
   };
+  if (typeof appData.latitude === 'number' && typeof appData.longitude === 'number'
+      && (appData.latitude !== 0 || appData.longitude !== 0)) {
+    sanghaRecord.latitude = appData.latitude;
+    sanghaRecord.longitude = appData.longitude;
+  }
   if (authResult.uid) {
     sanghaRecord.authUid = authResult.uid;
   }

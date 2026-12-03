@@ -3,7 +3,6 @@ package com.sahayak.app.citizen;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -51,25 +50,6 @@ public class RequestDetailsActivity extends AppCompatActivity {
         tvStepCompleted = findViewById(R.id.tvStepCompleted);
 
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
-
-        // Simulation Listeners
-        findViewById(R.id.btnSimulateVerify).setOnClickListener(v -> {
-            MockRequestRepository.updateStatus(requestId, RequestStatus.VERIFIED, null);
-            Toast.makeText(this, "Request verified on ground!", Toast.LENGTH_SHORT).show();
-            loadData();
-        });
-
-        findViewById(R.id.btnSimulateComplete).setOnClickListener(v -> {
-            MockRequestRepository.updateStatus(requestId, RequestStatus.COMPLETED, null);
-            Toast.makeText(this, "Assistance delivered and request completed!", Toast.LENGTH_SHORT).show();
-            loadData();
-        });
-
-        findViewById(R.id.btnSimulateReject).setOnClickListener(v -> {
-            MockRequestRepository.updateStatus(requestId, RequestStatus.REJECTED, "Beneficiary address verification unconfirmed by Sangha field visit.");
-            Toast.makeText(this, "Request rejected.", Toast.LENGTH_SHORT).show();
-            loadData();
-        });
     }
 
     private void loadData() {

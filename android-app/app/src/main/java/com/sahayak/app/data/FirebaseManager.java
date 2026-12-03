@@ -685,19 +685,29 @@ public class FirebaseManager {
                     for (int i = 0; i <= 4; i++) {
                         QuerySnapshot qs = (QuerySnapshot) results.get(i);
                         if (qs != null && !qs.isEmpty()) {
-                            String field = (i <= 1) ? "email address" : (i <= 3 ? "registration number" : "mobile number");
-                            callback.onFailure("A verified Sangha account already exists with this " + field + ".");
-                            return;
+                            boolean hasActive = false;
+                            for (DocumentSnapshot doc : qs.getDocuments()) {
+                                String st = doc.getString("status");
+                                if (!"REJECTED".equalsIgnoreCase(st) && !"INACTIVE".equalsIgnoreCase(st)) {
+                                    hasActive = true;
+                                    break;
+                                }
+                            }
+                            if (hasActive) {
+                                String field = (i <= 1) ? "email address" : (i <= 3 ? "registration number" : "mobile number");
+                                callback.onFailure("A verified Sangha account already exists with this " + field + ".");
+                                return;
+                            }
                         }
                     }
 
-                    // Indexes 5..7 are COLLECTION_SANGHA_APPLICATIONS (block non-rejected applications)
+                    // Indexes 5..7 are COLLECTION_SANGHA_APPLICATIONS (block only active pending/approved applications)
                     for (int i = 5; i <= 7; i++) {
                         QuerySnapshot qs = (QuerySnapshot) results.get(i);
                         if (qs != null) {
                             for (DocumentSnapshot doc : qs.getDocuments()) {
                                 String st = doc.getString("status");
-                                if (!STATUS_REJECTED.equalsIgnoreCase(st)) {
+                                if (STATUS_PENDING.equalsIgnoreCase(st) || STATUS_INFO_REQUESTED.equalsIgnoreCase(st) || STATUS_APPROVED.equalsIgnoreCase(st)) {
                                     String field = (i == 5) ? "email address" : (i == 6 ? "registration number" : "mobile number");
                                     callback.onFailure("An active application (" + doc.getId() + ", status: " + st
                                             + ") already exists for this " + field + ".");
@@ -1158,8 +1168,17 @@ public class FirebaseManager {
                                             sanghaDoc.put("contactPerson", snap.getString("contactPerson"));
                                             sanghaDoc.put("district", snap.getString("district"));
                                             sanghaDoc.put("locality", snap.getString("locality"));
-                                            sanghaDoc.put("city", snap.getString("locality"));
+                                            String city = snap.getString("city");
+                                            sanghaDoc.put("city", (city != null && !city.isEmpty()) ? city : snap.getString("locality"));
                                             sanghaDoc.put("address", snap.getString("address"));
+                                            Object latObj = snap.get("latitude");
+                                            if (latObj instanceof Number) {
+                                                sanghaDoc.put("latitude", ((Number) latObj).doubleValue());
+                                            }
+                                            Object lngObj = snap.get("longitude");
+                                            if (lngObj instanceof Number) {
+                                                sanghaDoc.put("longitude", ((Number) lngObj).doubleValue());
+                                            }
                                             sanghaDoc.put("description", snap.getString("description"));
                                             sanghaDoc.put("status", STATUS_APPROVED);
                                             sanghaDoc.put("passwordSet", true);

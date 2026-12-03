@@ -72,6 +72,21 @@ public class SanghaLocationRouter {
         double reqLat = request != null && request.latitude != null ? request.latitude : 12.8756;
         double reqLng = request != null && request.longitude != null ? request.longitude : 74.8432;
 
+        if (request != null) {
+            String rAddr = request.houseAddress != null ? request.houseAddress : "";
+            String rLoc = request.locality != null ? request.locality : "";
+            String rCity = request.city != null ? request.city : "";
+            String rDist = request.district != null ? request.district : "";
+            double[] resolvedReq = {reqLat, reqLng};
+            resolveCoordinates(rAddr, rLoc, rCity, rDist, resolvedReq);
+            String rCombined = (rAddr + " " + rLoc + " " + rCity).toLowerCase(Locale.ROOT);
+            if (reqLat == 12.8756 && reqLng == 74.8432 || reqLat == 0.0 || reqLng == 0.0 ||
+                    rCombined.contains("bantwal") || rCombined.contains("puttur") || rCombined.contains("belthangady")) {
+                reqLat = resolvedReq[0];
+                reqLng = resolvedReq[1];
+            }
+        }
+
         class SanghaDistancePair {
             final Sangha sangha;
             final double distance;
@@ -88,18 +103,20 @@ public class SanghaLocationRouter {
             double sanghaLat = sangha.getLatitude();
             double sanghaLng = sangha.getLongitude();
 
-            String addr = sangha.getFullAddress() != null ? sangha.getFullAddress().toLowerCase(Locale.ROOT) : "";
-            String loc = sangha.getLocality() != null ? sangha.getLocality().toLowerCase(Locale.ROOT) : "";
+            String addr = sangha.getFullAddress() != null ? sangha.getFullAddress() : "";
+            String loc = sangha.getLocality() != null ? sangha.getLocality() : "";
+            String city = sangha.getCity() != null ? sangha.getCity() : "";
+            String dist = sangha.getDistrict() != null ? sangha.getDistrict() : "";
 
-            if (addr.contains("vamanjoor") || loc.contains("vamanjoor")) {
-                sanghaLat = 12.9141;
-                sanghaLng = 74.8856;
-            } else if (addr.contains("surathkal") || loc.contains("surathkal")) {
-                sanghaLat = 12.9850;
-                sanghaLng = 74.7960;
-            } else if (addr.contains("kodialbail") || loc.contains("kodialbail")) {
-                sanghaLat = 12.8601;
-                sanghaLng = 74.8352;
+            double[] resolvedSangha = {sanghaLat, sanghaLng};
+            resolveCoordinates(addr, loc, city, dist, resolvedSangha);
+            String sCombined = (addr + " " + loc + " " + city).toLowerCase(Locale.ROOT);
+
+            if (sanghaLat == 12.8756 && sanghaLng == 74.8432 || sanghaLat == 0.0 || sanghaLng == 0.0 ||
+                    sCombined.contains("bantwal") || sCombined.contains("puttur") || sCombined.contains("belthangady") ||
+                    sCombined.contains("vamanjoor") || sCombined.contains("surathkal") || sCombined.contains("kodialbail")) {
+                sanghaLat = resolvedSangha[0];
+                sanghaLng = resolvedSangha[1];
             }
 
             double distKm = calculateHaversineDistanceKm(reqLat, reqLng, sanghaLat, sanghaLng);
@@ -111,5 +128,31 @@ public class SanghaLocationRouter {
 
         SanghaDistancePair nearest = pairs.get(0);
         return new SanghaMatchResult(nearest.sangha.getSanghaId(), nearest.sangha.getName(), nearest.distance);
+    }
+
+    private static void resolveCoordinates(String address, String locality, String city, String district, double[] latLngInOut) {
+        String combined = (address + " " + locality + " " + city + " " + district).toLowerCase(Locale.ROOT);
+        if (combined.contains("bantwal") || combined.contains("buntwal")) {
+            latLngInOut[0] = 12.8783;
+            latLngInOut[1] = 75.0356;
+        } else if (combined.contains("puttur")) {
+            latLngInOut[0] = 12.7667;
+            latLngInOut[1] = 75.2167;
+        } else if (combined.contains("belthangady") || combined.contains("beltangady")) {
+            latLngInOut[0] = 12.9774;
+            latLngInOut[1] = 75.3090;
+        } else if (combined.contains("sullia") || combined.contains("sulya")) {
+            latLngInOut[0] = 12.5623;
+            latLngInOut[1] = 75.3854;
+        } else if (combined.contains("vamanjoor")) {
+            latLngInOut[0] = 12.9141;
+            latLngInOut[1] = 74.8856;
+        } else if (combined.contains("surathkal")) {
+            latLngInOut[0] = 12.9850;
+            latLngInOut[1] = 74.7960;
+        } else if (combined.contains("kodialbail")) {
+            latLngInOut[0] = 12.8601;
+            latLngInOut[1] = 74.8352;
+        }
     }
 }

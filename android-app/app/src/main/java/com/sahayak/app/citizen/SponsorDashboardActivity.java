@@ -16,12 +16,14 @@ import com.sahayak.app.R;
 import com.sahayak.app.data.SanghaRepository;
 import com.sahayak.app.models.Sangha;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public class SponsorDashboardActivity extends AppCompatActivity {
+public class SponsorDashboardActivity extends AppCompatActivity implements SanghaRepository.SanghaListListener {
 
     private RecyclerView rvApprovedSanghas;
     private SanghaRepository sanghaRepository;
+    private SanghaAdapter adapter;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,19 +36,41 @@ public class SponsorDashboardActivity extends AppCompatActivity {
 
         rvApprovedSanghas = findViewById(R.id.rvApprovedSanghas);
         rvApprovedSanghas.setLayoutManager(new LinearLayoutManager(this));
+        adapter = new SanghaAdapter(new ArrayList<>());
+        rvApprovedSanghas.setAdapter(adapter);
 
         findViewById(R.id.btnViewDonationHistory).setOnClickListener(v -> {
             startActivity(new Intent(SponsorDashboardActivity.this, DonationHistoryActivity.class));
         });
 
+        sanghaRepository.addListener(this);
+        loadApprovedSanghas();
+        sanghaRepository.refreshFromFirebase();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadApprovedSanghas();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (sanghaRepository != null) {
+            sanghaRepository.removeListener(this);
+        }
+    }
+
+    @Override
+    public void onSanghasUpdated() {
         loadApprovedSanghas();
     }
 
     private void loadApprovedSanghas() {
         // Fetch only approved Sanghas as required
         List<Sangha> approvedSanghas = sanghaRepository.getApprovedSanghas();
-        SanghaAdapter adapter = new SanghaAdapter(approvedSanghas);
-        rvApprovedSanghas.setAdapter(adapter);
+        adapter.updateList(approvedSanghas);
     }
 
     private class SanghaAdapter extends RecyclerView.Adapter<SanghaAdapter.ViewHolder> {
@@ -54,6 +78,14 @@ public class SponsorDashboardActivity extends AppCompatActivity {
 
         SanghaAdapter(List<Sangha> list) {
             this.list = list;
+        }
+
+        void updateList(List<Sangha> newList) {
+            list.clear();
+            if (newList != null) {
+                list.addAll(newList);
+            }
+            notifyDataSetChanged();
         }
 
         @NonNull
