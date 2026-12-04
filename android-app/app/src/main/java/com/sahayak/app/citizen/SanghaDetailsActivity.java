@@ -50,10 +50,8 @@ public class SanghaDetailsActivity extends AppCompatActivity {
 
         // Request-Specific Sponsorship
         findViewById(R.id.cardRequestSponsorship).setOnClickListener(v -> {
-            Intent intent = new Intent(SanghaDetailsActivity.this, DonationActivity.class);
+            Intent intent = new Intent(SanghaDetailsActivity.this, RequestSponsorshipActivity.class);
             intent.putExtra("SANGHA_ID", sanghaId);
-            intent.putExtra("CONTRIBUTION_TYPE", "REQUEST_SPECIFIC");
-            intent.putExtra("REQUEST_ID", "REQ-2026-0002");
             startActivity(intent);
         });
     }

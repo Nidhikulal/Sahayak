@@ -58,6 +58,7 @@
         <activity android:name=".citizen.RequestDetailsActivity" android:exported="true" />
         <activity android:name=".citizen.SponsorDashboardActivity" android:exported="true" />
         <activity android:name=".citizen.SanghaDetailsActivity" android:exported="true" />
+        <activity android:name=".citizen.RequestSponsorshipActivity" android:exported="true" />
         <activity android:name=".citizen.DonationActivity" android:exported="true" />
         <activity android:name=".citizen.DonationHistoryActivity" android:exported="true" />
         <activity android:name=".citizen.NotificationsActivity" android:exported="true" />
@@ -107,6 +108,8 @@
         </activity>
 
         <activity android:name=".sangha.SanghaProfileActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".sangha.SanghaRequestsActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".sangha.SanghaDonationsActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
 
     </application>
 

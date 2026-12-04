@@ -81,6 +81,7 @@ public class SanghaLocationRouter {
             resolveCoordinates(rAddr, rLoc, rCity, rDist, resolvedReq);
             String rCombined = (rAddr + " " + rLoc + " " + rCity).toLowerCase(Locale.ROOT);
             if (reqLat == 12.8756 && reqLng == 74.8432 || reqLat == 0.0 || reqLng == 0.0 ||
+                    rCombined.contains("bc road") || rCombined.contains("bcroad") || rCombined.contains("b.c. road") ||
                     rCombined.contains("bantwal") || rCombined.contains("puttur") || rCombined.contains("belthangady")) {
                 reqLat = resolvedReq[0];
                 reqLng = resolvedReq[1];
@@ -110,9 +111,10 @@ public class SanghaLocationRouter {
 
             double[] resolvedSangha = {sanghaLat, sanghaLng};
             resolveCoordinates(addr, loc, city, dist, resolvedSangha);
-            String sCombined = (addr + " " + loc + " " + city).toLowerCase(Locale.ROOT);
+            String sCombined = (addr + " " + loc + " " + city + " " + sangha.getName()).toLowerCase(Locale.ROOT);
 
             if (sanghaLat == 12.8756 && sanghaLng == 74.8432 || sanghaLat == 0.0 || sanghaLng == 0.0 ||
+                    sCombined.contains("bc road") || sCombined.contains("bcroad") || sCombined.contains("b.c. road") ||
                     sCombined.contains("bantwal") || sCombined.contains("puttur") || sCombined.contains("belthangady") ||
                     sCombined.contains("vamanjoor") || sCombined.contains("surathkal") || sCombined.contains("kodialbail")) {
                 sanghaLat = resolvedSangha[0];
@@ -132,7 +134,10 @@ public class SanghaLocationRouter {
 
     private static void resolveCoordinates(String address, String locality, String city, String district, double[] latLngInOut) {
         String combined = (address + " " + locality + " " + city + " " + district).toLowerCase(Locale.ROOT);
-        if (combined.contains("bantwal") || combined.contains("buntwal")) {
+        if (combined.contains("bc road") || combined.contains("b.c. road") || combined.contains("bcroad") || combined.contains("bc-road")) {
+            latLngInOut[0] = 12.8725;
+            latLngInOut[1] = 75.0310;
+        } else if (combined.contains("bantwal") || combined.contains("buntwal")) {
             latLngInOut[0] = 12.8783;
             latLngInOut[1] = 75.0356;
         } else if (combined.contains("puttur")) {
@@ -150,9 +155,9 @@ public class SanghaLocationRouter {
         } else if (combined.contains("surathkal")) {
             latLngInOut[0] = 12.9850;
             latLngInOut[1] = 74.7960;
-        } else if (combined.contains("kodialbail")) {
-            latLngInOut[0] = 12.8601;
-            latLngInOut[1] = 74.8352;
+        } else if (combined.contains("kodialbail") || combined.contains("kadri") || combined.contains("mangaluru")) {
+            latLngInOut[0] = 12.8756;
+            latLngInOut[1] = 74.8432;
         }
     }
 }

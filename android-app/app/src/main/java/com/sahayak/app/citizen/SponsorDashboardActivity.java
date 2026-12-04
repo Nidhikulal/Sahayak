@@ -105,7 +105,7 @@ public class SponsorDashboardActivity extends AppCompatActivity implements Sangh
             holder.tvContactPhone.setText("Contact: " + s.getContactPhone());
 
             View.OnClickListener openDetails = v -> {
-                Intent intent = new Intent(SponsorDashboardActivity.this, SanghaDetailsActivity.class);
+                Intent intent = new Intent(SponsorDashboardActivity.this, RequestSponsorshipActivity.class);
                 intent.putExtra("SANGHA_ID", s.getSanghaId());
                 startActivity(intent);
             };

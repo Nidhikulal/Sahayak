@@ -170,7 +170,9 @@ public class SanghaFundsActivity extends AppCompatActivity {
                         }
                     }
                     final double finalBudget = budget;
-                    tvTotalFundsAmount.setText("₹" + String.format(Locale.US, "%,.0f", finalBudget));
+                    if (tvTotalFundsAmount != null) {
+                        tvTotalFundsAmount.setText("₹" + String.format(Locale.US, "%,.0f", finalBudget));
+                    }
 
                     // 2. Fetch Expenses
                     db.collection("sangha_expenses").whereEqualTo("sanghaId", currentSanghaId).get()
@@ -188,7 +190,9 @@ public class SanghaFundsActivity extends AppCompatActivity {
                                         Log.e(TAG, "Error parsing expense doc: " + e.getMessage());
                                     }
                                 }
-                                tvTotalExpensesAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalExpenses));
+                                if (tvTotalExpensesAmount != null) {
+                                    tvTotalExpensesAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalExpenses));
+                                }
                                 final double finalExpenses = totalExpenses;
 
                                 // 3. Fetch Donations
@@ -207,15 +211,21 @@ public class SanghaFundsActivity extends AppCompatActivity {
                                                     Log.e(TAG, "Error parsing donation doc: " + e.getMessage());
                                                 }
                                             }
-                                            if (donations.isEmpty()) {
+                                            if (donations.isEmpty() && sanghaRepository != null) {
                                                 donations = sanghaRepository.getReceivedDonations(currentSanghaId);
-                                                for (Donation d : donations) totalDonations += d.getAmount();
+                                                if (donations != null) {
+                                                    for (Donation d : donations) {
+                                                        if (d != null) totalDonations += d.getAmount();
+                                                    }
+                                                }
                                             }
-                                            tvTotalDonationsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalDonations));
+                                            if (tvTotalDonationsAmount != null) {
+                                                tvTotalDonationsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalDonations));
+                                            }
                                             final double finalDonations = totalDonations;
-                                            final List<Donation> finalDonationsList = donations;
+                                            final List<Donation> finalDonationsList = donations != null ? donations : new ArrayList<>();
 
-                                            // 4. Fetch Contributions (still kept for net balance calculation if any exist)
+                                            // 4. Fetch Contributions
                                             db.collection("sangha_contributions").whereEqualTo("sanghaId", currentSanghaId).get()
                                                     .addOnSuccessListener(conQuery -> {
                                                         List<SanghaContribution> contributions = new ArrayList<>();
@@ -239,7 +249,9 @@ public class SanghaFundsActivity extends AppCompatActivity {
                                                         if (progressBar != null) progressBar.setVisibility(View.GONE);
 
                                                         double balance = (finalBudget + finalDonations + netContributions) - finalExpenses;
-                                                        tvAvailableBalanceAmount.setText("₹" + String.format(Locale.US, "%,.0f", balance));
+                                                        if (tvAvailableBalanceAmount != null) {
+                                                            tvAvailableBalanceAmount.setText("₹" + String.format(Locale.US, "%,.0f", balance));
+                                                        }
 
                                                         renderTransactions(finalDonationsList, expenses, contributions);
                                                     })
@@ -260,7 +272,6 @@ public class SanghaFundsActivity extends AppCompatActivity {
                 })
                 .addOnFailureListener(e -> {
                     if (progressBar != null) progressBar.setVisibility(View.GONE);
-                    Toast.makeText(this, "Firebase fetch error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                     loadFinancialDataFromRepositoryFallback();
                 });
     }
@@ -269,32 +280,44 @@ public class SanghaFundsActivity extends AppCompatActivity {
         if (progressBar != null) progressBar.setVisibility(View.GONE);
         Log.d(TAG, "Falling back to repository data for sanghaId: " + currentSanghaId);
 
-        double totalFunds = sanghaRepository.getAnnualBudget(currentSanghaId);
-        List<Donation> donations = sanghaRepository.getReceivedDonations(currentSanghaId);
-        List<SanghaExpense> expenses = sanghaRepository.getSanghaExpenses(currentSanghaId);
-        List<SanghaContribution> contributions = sanghaRepository.getSanghaContributions(currentSanghaId);
+        double totalFunds = sanghaRepository != null ? sanghaRepository.getAnnualBudget(currentSanghaId) : 0.0;
+        List<Donation> donations = sanghaRepository != null ? sanghaRepository.getReceivedDonations(currentSanghaId) : new ArrayList<>();
+        List<SanghaExpense> expenses = sanghaRepository != null ? sanghaRepository.getSanghaExpenses(currentSanghaId) : new ArrayList<>();
+        List<SanghaContribution> contributions = sanghaRepository != null ? sanghaRepository.getSanghaContributions(currentSanghaId) : new ArrayList<>();
 
         double totalDonations = 0;
-        for (Donation d : donations) totalDonations += d.getAmount();
+        if (donations != null) {
+            for (Donation d : donations) {
+                if (d != null) totalDonations += d.getAmount();
+            }
+        }
 
         double totalExpenses = 0;
-        for (SanghaExpense exp : expenses) totalExpenses += exp.getAmount();
+        if (expenses != null) {
+            for (SanghaExpense exp : expenses) {
+                if (exp != null) totalExpenses += exp.getAmount();
+            }
+        }
 
         double netContributions = 0;
-        for (SanghaContribution c : contributions) {
-            if (SanghaContribution.TYPE_RECEIVED.equalsIgnoreCase(c.getDirection())) {
-                netContributions += c.getAmount();
-            } else if (SanghaContribution.TYPE_GIVEN.equalsIgnoreCase(c.getDirection())) {
-                netContributions -= c.getAmount();
+        if (contributions != null) {
+            for (SanghaContribution c : contributions) {
+                if (c != null) {
+                    if (SanghaContribution.TYPE_RECEIVED.equalsIgnoreCase(c.getDirection())) {
+                        netContributions += c.getAmount();
+                    } else if (SanghaContribution.TYPE_GIVEN.equalsIgnoreCase(c.getDirection())) {
+                        netContributions -= c.getAmount();
+                    }
+                }
             }
         }
 
         double availableBalance = (totalFunds + totalDonations + netContributions) - totalExpenses;
 
-        tvTotalFundsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalFunds));
-        tvTotalDonationsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalDonations));
-        tvTotalExpensesAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalExpenses));
-        tvAvailableBalanceAmount.setText("₹" + String.format(Locale.US, "%,.0f", availableBalance));
+        if (tvTotalFundsAmount != null) tvTotalFundsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalFunds));
+        if (tvTotalDonationsAmount != null) tvTotalDonationsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalDonations));
+        if (tvTotalExpensesAmount != null) tvTotalExpensesAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalExpenses));
+        if (tvAvailableBalanceAmount != null) tvAvailableBalanceAmount.setText("₹" + String.format(Locale.US, "%,.0f", availableBalance));
 
         renderTransactions(donations, expenses, contributions);
     }

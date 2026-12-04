@@ -116,8 +116,12 @@ public class SanghaDataRepository implements SanghaRepositoryInterface {
             return assigned;
         }
 
+        String cleanSanghaId = sanghaId.trim();
         for (AssistanceRequest r : all) {
-            if (r.assignedSanghaId != null && r.assignedSanghaId.equalsIgnoreCase(sanghaId.trim())) {
+            if (r == null) continue;
+            boolean isCurrentlyAssigned = r.assignedSanghaId != null && r.assignedSanghaId.equalsIgnoreCase(cleanSanghaId);
+            boolean wasRejectedByThisSangha = r.rejectedSanghaIds != null && r.rejectedSanghaIds.contains(cleanSanghaId);
+            if (isCurrentlyAssigned || wasRejectedByThisSangha) {
                 assigned.add(r);
             }
         }

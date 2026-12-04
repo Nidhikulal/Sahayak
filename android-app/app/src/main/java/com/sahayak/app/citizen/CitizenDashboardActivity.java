@@ -19,6 +19,7 @@ public class CitizenDashboardActivity extends AppCompatActivity {
     private SessionManager sessionManager;
     private NotificationRepository notificationRepository;
     private User currentUser;
+    private long lastClickTime = 0;
 
     private TextView tvWelcomeUser, tvNotificationBadge;
 
@@ -55,20 +56,28 @@ public class CitizenDashboardActivity extends AppCompatActivity {
 
         // Main Option 1: Help People in Need
         findViewById(R.id.cardHelpPeople).setOnClickListener(v -> {
+            if (System.currentTimeMillis() - lastClickTime < 800) return;
+            lastClickTime = System.currentTimeMillis();
             startActivity(new Intent(CitizenDashboardActivity.this, HelpPeopleActivity.class));
         });
 
         // Main Option 2: Sponsor Money to the Needy
         findViewById(R.id.cardSponsorMoney).setOnClickListener(v -> {
+            if (System.currentTimeMillis() - lastClickTime < 800) return;
+            lastClickTime = System.currentTimeMillis();
             startActivity(new Intent(CitizenDashboardActivity.this, SponsorDashboardActivity.class));
         });
 
         // Quick Navigation Buttons
         findViewById(R.id.btnMyRequests).setOnClickListener(v -> {
+            if (System.currentTimeMillis() - lastClickTime < 800) return;
+            lastClickTime = System.currentTimeMillis();
             startActivity(new Intent(CitizenDashboardActivity.this, MyRequestsActivity.class));
         });
 
         findViewById(R.id.btnDonationHistory).setOnClickListener(v -> {
+            if (System.currentTimeMillis() - lastClickTime < 800) return;
+            lastClickTime = System.currentTimeMillis();
             startActivity(new Intent(CitizenDashboardActivity.this, DonationHistoryActivity.class));
         });
 

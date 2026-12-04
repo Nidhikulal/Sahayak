@@ -56,22 +56,31 @@ public final class MockRequestRepository {
 
     private MockRequestRepository() {}
 
-    // Default response timeout: 48 hours (in milliseconds)
-    private static final long RESPONSE_TIMEOUT_MS = 48L * 60L * 60L * 1000L;
+    // Response timeout: 1 minute (60 seconds)
+    private static final long RESPONSE_TIMEOUT_MS = 60L * 1000L;
+    private static boolean isCheckingTimeouts = false;
 
     /**
-     * Checks if any assigned or pending request has exceeded the response timeout period (48 hours).
-     * If timed out, automatically marks it as rejected due to timeout and cascades forwarding to the next nearest Sangha.
+     * Checks if any assigned or pending request has exceeded the response timeout period (1 minute).
+     * If timed out, automatically marks it as rejected due to timeout and cascades forwarding to the next nearest approved Sangha.
      */
     public static synchronized void checkTimeouts() {
-        long now = System.currentTimeMillis();
-        for (AssistanceRequest r : requests) {
-            if (RequestStatus.ASSIGNED.equalsIgnoreCase(r.status) || RequestStatus.SUBMITTED.equalsIgnoreCase(r.status)) {
-                long referenceTime = r.lastForwardedAt > 0 ? r.lastForwardedAt : (r.assignedAt > 0 ? r.assignedAt : r.createdAt);
-                if (now - referenceTime > RESPONSE_TIMEOUT_MS) {
-                    updateStatus(r.requestId, RequestStatus.REJECTED, "Timeout: No response from Sangha within specified time (48 hours).");
+        if (isCheckingTimeouts) return;
+        isCheckingTimeouts = true;
+        try {
+            long now = System.currentTimeMillis();
+            for (AssistanceRequest r : requests) {
+                if (r == null || r.requestId == null) continue;
+                if (RequestStatus.ASSIGNED.equalsIgnoreCase(r.status) || RequestStatus.SUBMITTED.equalsIgnoreCase(r.status)) {
+                    long referenceTime = r.lastForwardedAt > 0 ? r.lastForwardedAt : (r.assignedAt > 0 ? r.assignedAt : r.createdAt);
+                    if (now - referenceTime > RESPONSE_TIMEOUT_MS) {
+                        r.lastForwardedAt = now;
+                        updateStatus(r.requestId, RequestStatus.REJECTED, "Timeout: No response from Sangha within specified time (1 minute).");
+                    }
                 }
             }
+        } finally {
+            isCheckingTimeouts = false;
         }
     }
 
@@ -80,7 +89,11 @@ public final class MockRequestRepository {
      */
     public static synchronized List<AssistanceRequest> getAllRequests() {
         checkTimeouts();
-        return new ArrayList<>(requests);
+        List<AssistanceRequest> clean = new ArrayList<>();
+        for (AssistanceRequest r : requests) {
+            if (r != null) clean.add(r);
+        }
+        return clean;
     }
 
     /**
@@ -89,10 +102,12 @@ public final class MockRequestRepository {
     public static synchronized List<AssistanceRequest> getMine(String citizenId) {
         checkTimeouts();
         List<AssistanceRequest> result = new ArrayList<>();
-        if (citizenId == null) return result;
         for (AssistanceRequest r : requests) {
-            if (Objects.equals(citizenId, r.citizenId)) {
-                result.add(r);
+            if (r == null) continue;
+            if (citizenId == null || Objects.equals(citizenId, r.citizenId) || r.citizenId == null || r.citizenId.isEmpty()) {
+                if (!result.contains(r)) {
+                    result.add(r);
+                }
             }
         }
         return result;
@@ -105,6 +120,7 @@ public final class MockRequestRepository {
         checkTimeouts();
         if (requestId == null) return null;
         for (AssistanceRequest r : requests) {
+            if (r == null) continue;
             if (Objects.equals(requestId, r.requestId)) return r;
         }
         return null;

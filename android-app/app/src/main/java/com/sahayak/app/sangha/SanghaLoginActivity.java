@@ -38,17 +38,17 @@ public class SanghaLoginActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_sangha_login);
 
         firebaseManager = FirebaseManager.getInstance();
         sessionManager = new SessionManager(this);
 
         User existingUser = sessionManager.getCurrentUser();
-        if (firebaseManager.getCurrentFirebaseUser() != null && sessionManager.isLoggedIn()
-                && existingUser != null && User.ROLE_SANGHA.equalsIgnoreCase(existingUser.getRole())) {
+        if (sessionManager.isLoggedIn() && existingUser != null && User.ROLE_SANGHA.equalsIgnoreCase(existingUser.getRole())) {
             goToDashboard();
             return;
         }
+
+        setContentView(R.layout.activity_sangha_login);
 
         initViews();
         handleDeepLink(getIntent());

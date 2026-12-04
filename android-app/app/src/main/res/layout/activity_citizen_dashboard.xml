@@ -11,7 +11,8 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingBottom="40dp">
 
         <!-- Top Banner Header -->
         <RelativeLayout
@@ -296,13 +297,16 @@
                 android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:fontFamily="@font/poppins"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="My Requests"
                 android:textAllCaps="false"
                 android:textColor="@color/sahayak_primary"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 app:cornerRadius="16dp"
                 app:icon="@drawable/ic_history"
                 app:iconGravity="textStart"
+                app:iconPadding="4dp"
                 app:iconTint="@color/sahayak_primary"
                 app:strokeColor="@color/sahayak_primary" />
 
@@ -314,13 +318,16 @@
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:fontFamily="@font/poppins"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="Donations"
                 android:textAllCaps="false"
                 android:textColor="@color/sahayak_accent_dark"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 app:cornerRadius="16dp"
                 app:icon="@drawable/ic_receipt"
                 app:iconGravity="textStart"
+                app:iconPadding="4dp"
                 app:iconTint="@color/sahayak_accent_dark"
                 app:strokeColor="@color/sahayak_accent" />
         </LinearLayout>

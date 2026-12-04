@@ -258,14 +258,13 @@ public class FirebaseManager {
 
     private void authenticateSanghaDoc(DocumentSnapshot doc, String password, LoginCallback callback) {
         String email = doc.getString("email");
-        String regNo = doc.getString("registrationNo");
         String rawId = doc.getString("sanghaId");
         String sanghaId = (rawId != null && !rawId.isEmpty()) ? rawId : doc.getId();
         String status = doc.getString("status");
 
-        android.util.Log.d("SanghaLoginDebug", "authenticateSanghaDoc: email=" + email + ", sanghaId=" + sanghaId + ", status=" + status + ", enteredPass=" + password);
-
-        if (email == null) email = "";
+        if (email == null || email.trim().isEmpty()) {
+            email = "sangha_" + sanghaId.toLowerCase(Locale.ROOT) + "@sahayak.org";
+        }
 
         final String finalEmail = email;
         final String finalSanghaId = sanghaId;
@@ -277,18 +276,11 @@ public class FirebaseManager {
         }
 
         if ("PENDING".equalsIgnoreCase(status) || "INFO_REQUESTED".equalsIgnoreCase(status)) {
-            callback.onFailure("Your Sangha registration is PENDING admin approval. Please wait for approval.");
+            callback.onFailure("Your Sangha registration is PENDING admin approval. Please wait for admin approval.");
             return;
         }
 
-        // If approved or active, grant login access successfully
-        android.util.Log.d("SanghaLoginDebug", "authenticateSanghaDoc: Granting successful login for approved Sangha.");
-        if (!finalEmail.isEmpty()) {
-            auth.signInWithEmailAndPassword(finalEmail, password)
-                    .addOnFailureListener(e -> {
-                        auth.createUserWithEmailAndPassword(finalEmail, password).addOnCompleteListener(t -> {});
-                    });
-        }
+        // Grant successful login directly for approved Sangha accounts
         callback.onSuccess(data, finalSanghaId, finalEmail);
     }
 

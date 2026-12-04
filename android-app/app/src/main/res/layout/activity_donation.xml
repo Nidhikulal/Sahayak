@@ -48,7 +48,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:padding="20dp"
+            android:paddingBottom="40dp">
 
             <!-- Selected Target Info Card -->
             <com.google.android.material.card.MaterialCardView
