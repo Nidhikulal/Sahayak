@@ -195,12 +195,17 @@ public class FirebaseManager {
     // ─────────────────────────────────────────────
 
     public void loginWithUsername(String username, String password, LoginCallback callback) {
-        if (!firebaseReady) {
-            callback.onFailure("Firebase is not connected yet. Add google-services.json first.");
+        if (!firebaseReady || auth == null) {
+            callback.onFailure("Firebase connection is not available. Please check your network.");
             return;
         }
 
-        final String cleanUsername = username.trim();
+        final String cleanUsername = username != null ? username.trim() : "";
+        if (cleanUsername.isEmpty() || password == null || password.trim().isEmpty()) {
+            callback.onFailure("Username/Email and Password cannot be empty.");
+            return;
+        }
+
         android.util.Log.d("SanghaLoginDebug", "loginWithUsername attempting for username: '" + cleanUsername + "'");
 
         // 1. Search COLLECTION_SANGHAS
@@ -211,8 +216,10 @@ public class FirebaseManager {
                     for (DocumentSnapshot doc : sanghasQuery.getDocuments()) {
                         String uname = doc.getString("username");
                         String email = doc.getString("email");
+                        String sanghaId = doc.getString("sanghaId");
                         if ((uname != null && uname.trim().equalsIgnoreCase(cleanUsername)) ||
-                                (email != null && email.trim().equalsIgnoreCase(cleanUsername))) {
+                                (email != null && email.trim().equalsIgnoreCase(cleanUsername)) ||
+                                (sanghaId != null && sanghaId.trim().equalsIgnoreCase(cleanUsername))) {
                             matchedDoc = doc;
                             break;
                         }
@@ -230,8 +237,10 @@ public class FirebaseManager {
                                     for (DocumentSnapshot doc : appQuery.getDocuments()) {
                                         String uname = doc.getString("username");
                                         String email = doc.getString("email");
+                                        String sanghaId = doc.getString("sanghaId");
                                         if ((uname != null && uname.trim().equalsIgnoreCase(cleanUsername)) ||
-                                                (email != null && email.trim().equalsIgnoreCase(cleanUsername))) {
+                                                (email != null && email.trim().equalsIgnoreCase(cleanUsername)) ||
+                                                (sanghaId != null && sanghaId.trim().equalsIgnoreCase(cleanUsername))) {
                                             matchedApp = doc;
                                             break;
                                         }
@@ -239,15 +248,10 @@ public class FirebaseManager {
 
                                     if (matchedApp != null) {
                                         android.util.Log.d("SanghaLoginDebug", "Found matching doc in COLLECTION_SANGHA_APPLICATIONS: " + matchedApp.getId());
-                                        String status = matchedApp.getString("status");
-                                        if (STATUS_REJECTED.equalsIgnoreCase(status)) {
-                                            callback.onFailure("Your Sangha registration application was REJECTED by Admin. You are not allowed to log in.");
-                                            return;
-                                        }
                                         authenticateSanghaDoc(matchedApp, password, callback);
                                     } else {
                                         android.util.Log.w("SanghaLoginDebug", "No matching username or email found for: " + cleanUsername);
-                                        callback.onFailure("Username not found. Please check your credentials.");
+                                        callback.onFailure("Unregistered email or username. Please check your credentials or register first.");
                                     }
                                 })
                                 .addOnFailureListener(e -> callback.onFailure("Server error: " + e.getMessage()));
@@ -270,18 +274,57 @@ public class FirebaseManager {
         final String finalSanghaId = sanghaId;
         final Map<String, Object> data = doc.getData() != null ? doc.getData() : new HashMap<>();
 
-        if ("REJECTED".equalsIgnoreCase(status)) {
+        // 1. Verify approval status from Firestore
+        if (STATUS_REJECTED.equalsIgnoreCase(status)) {
             callback.onFailure("Your Sangha registration application was REJECTED by Admin. You are not allowed to log in.");
             return;
         }
 
-        if ("PENDING".equalsIgnoreCase(status) || "INFO_REQUESTED".equalsIgnoreCase(status)) {
+        if (STATUS_PENDING.equalsIgnoreCase(status) || "INFO_REQUESTED".equalsIgnoreCase(status)) {
             callback.onFailure("Your Sangha registration is PENDING admin approval. Please wait for admin approval.");
             return;
         }
 
-        // Grant successful login directly for approved Sangha accounts
-        callback.onSuccess(data, finalSanghaId, finalEmail);
+        if (status != null && !STATUS_APPROVED.equalsIgnoreCase(status) && !"ACTIVE".equalsIgnoreCase(status)) {
+            callback.onFailure("Your Sangha registration status (" + status + ") does not allow login. Contact admin.");
+            return;
+        }
+
+        // 2. Check if entered password matches tempPassword / password stored in Firestore document
+        String storedTempPass = doc.getString("tempPassword");
+        String storedPass = doc.getString("password");
+        String storedTempPassAlt = doc.getString("tempPass");
+
+        boolean matchesStoredPassword = (storedTempPass != null && storedTempPass.trim().equals(password.trim())) ||
+                (storedPass != null && storedPass.trim().equals(password.trim())) ||
+                (storedTempPassAlt != null && storedTempPassAlt.trim().equals(password.trim()));
+
+        if (matchesStoredPassword) {
+            android.util.Log.d("SanghaLoginDebug", "Password matched stored Firestore tempPassword for: " + finalEmail);
+            if (auth != null) {
+                auth.signInWithEmailAndPassword(finalEmail, password)
+                        .addOnFailureListener(e -> {
+                            auth.createUserWithEmailAndPassword(finalEmail, password).addOnCompleteListener(t -> {});
+                        });
+            }
+            callback.onSuccess(data, finalSanghaId, finalEmail);
+            return;
+        }
+
+        // 3. Fallback: Authenticate using Firebase Authentication
+        if (auth != null) {
+            auth.signInWithEmailAndPassword(finalEmail, password)
+                    .addOnSuccessListener(authResult -> {
+                        android.util.Log.d("SanghaLoginDebug", "Firebase Auth successful for: " + finalEmail);
+                        callback.onSuccess(data, finalSanghaId, finalEmail);
+                    })
+                    .addOnFailureListener(e -> {
+                        android.util.Log.w("SanghaLoginDebug", "Firebase Auth & tempPassword failed for " + finalEmail + ": " + e.getMessage());
+                        callback.onFailure("Incorrect password or invalid credentials. Please check your password and try again.");
+                    });
+        } else {
+            callback.onFailure("Incorrect password or invalid credentials. Please check your password and try again.");
+        }
     }
 
     // ─────────────────────────────────────────────

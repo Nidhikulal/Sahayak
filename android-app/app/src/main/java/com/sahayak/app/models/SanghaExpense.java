@@ -10,13 +10,14 @@ public class SanghaExpense implements Serializable {
     private String serviceCategory;
     private String requestId;
     private String transactionRef;
+    private String paidTo;
     private long expenseDate;
 
     public SanghaExpense() {
         this.expenseDate = System.currentTimeMillis();
     }
 
-    public SanghaExpense(String expenseId, String sanghaId, double amount, String purpose, String serviceCategory, String requestId, String transactionRef) {
+    public SanghaExpense(String expenseId, String sanghaId, double amount, String purpose, String serviceCategory, String requestId, String transactionRef, String paidTo) {
         this.expenseId = expenseId;
         this.sanghaId = sanghaId;
         this.amount = amount;
@@ -24,7 +25,12 @@ public class SanghaExpense implements Serializable {
         this.serviceCategory = serviceCategory;
         this.requestId = requestId;
         this.transactionRef = transactionRef;
+        this.paidTo = paidTo;
         this.expenseDate = System.currentTimeMillis();
+    }
+
+    public SanghaExpense(String expenseId, String sanghaId, double amount, String purpose, String serviceCategory, String requestId, String transactionRef) {
+        this(expenseId, sanghaId, amount, purpose, serviceCategory, requestId, transactionRef, "");
     }
 
     public String getExpenseId() {
@@ -81,6 +87,14 @@ public class SanghaExpense implements Serializable {
 
     public void setTransactionRef(String transactionRef) {
         this.transactionRef = transactionRef;
+    }
+
+    public String getPaidTo() {
+        return paidTo;
+    }
+
+    public void setPaidTo(String paidTo) {
+        this.paidTo = paidTo;
     }
 
     public long getExpenseDate() {

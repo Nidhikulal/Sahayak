@@ -106,41 +106,45 @@ public class SanghaFundsActivity extends AppCompatActivity {
     }
 
     private void setupFilters() {
-        String[] types = {"All Types", "Donations", "Expenses"};
-        ArrayAdapter<String> typeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, types);
-        actvTypeFilter.setAdapter(typeAdapter);
-        actvTypeFilter.setText("All Types", false);
-        actvTypeFilter.setOnClickListener(v -> actvTypeFilter.showDropDown());
-        actvTypeFilter.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus) actvTypeFilter.showDropDown();
-        });
-        actvTypeFilter.setOnItemClickListener((parent, view, position, id) -> {
-            currentTypeFilter = types[position];
-            Log.d(TAG, "Type filter selected: " + currentTypeFilter);
-            loadFinancialDataFromFirebase();
-        });
+        if (actvTypeFilter != null) {
+            String[] types = {"All Types", "Donations", "Expenses"};
+            ArrayAdapter<String> typeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, types);
+            actvTypeFilter.setAdapter(typeAdapter);
+            actvTypeFilter.setText("All Types", false);
+            actvTypeFilter.setOnClickListener(v -> actvTypeFilter.showDropDown());
+            actvTypeFilter.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) actvTypeFilter.showDropDown();
+            });
+            actvTypeFilter.setOnItemClickListener((parent, view, position, id) -> {
+                currentTypeFilter = types[position];
+                Log.d(TAG, "Type filter selected: " + currentTypeFilter);
+                loadFinancialDataFromFirebase();
+            });
+        }
 
-        String[] categories = {
-                "All Categories",
-                "Medical Assistance",
-                "Education Fees",
-                "Groceries and Food",
-                "General Welfare",
-                "Elderly Care",
-                "Other"
-        };
-        ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, categories);
-        actvCategoryFilter.setAdapter(catAdapter);
-        actvCategoryFilter.setText("All Categories", false);
-        actvCategoryFilter.setOnClickListener(v -> actvCategoryFilter.showDropDown());
-        actvCategoryFilter.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus) actvCategoryFilter.showDropDown();
-        });
-        actvCategoryFilter.setOnItemClickListener((parent, view, position, id) -> {
-            currentCategoryFilter = categories[position];
-            Log.d(TAG, "Category filter selected: " + currentCategoryFilter);
-            loadFinancialDataFromFirebase();
-        });
+        if (actvCategoryFilter != null) {
+            String[] categories = {
+                    "All Categories",
+                    "Medical Assistance",
+                    "Education Fees",
+                    "Groceries and Food",
+                    "General Welfare",
+                    "Elderly Care",
+                    "Other"
+            };
+            ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, categories);
+            actvCategoryFilter.setAdapter(catAdapter);
+            actvCategoryFilter.setText("All Categories", false);
+            actvCategoryFilter.setOnClickListener(v -> actvCategoryFilter.showDropDown());
+            actvCategoryFilter.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) actvCategoryFilter.showDropDown();
+            });
+            actvCategoryFilter.setOnItemClickListener((parent, view, position, id) -> {
+                currentCategoryFilter = categories[position];
+                Log.d(TAG, "Category filter selected: " + currentCategoryFilter);
+                loadFinancialDataFromFirebase();
+            });
+        }
     }
 
     private void loadFinancialDataFromFirebase() {
@@ -351,11 +355,13 @@ public class SanghaFundsActivity extends AppCompatActivity {
         if ("All Types".equalsIgnoreCase(currentTypeFilter) || "Expenses".equalsIgnoreCase(currentTypeFilter)) {
             for (SanghaExpense exp : expenses) {
                 if (!matchesCategory(exp.getServiceCategory(), exp.getPurpose())) continue;
-                if (!matchesSearch(null, exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())) continue;
+                if (!matchesSearch(exp.getPaidTo(), exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())) continue;
+                String detailText = (exp.getPaidTo() != null && !exp.getPaidTo().isEmpty() ? "Paid To: " + exp.getPaidTo() + " • " : "")
+                        + "Purpose: " + (exp.getPurpose() != null ? exp.getPurpose() : "");
                 items.add(new TransactionItem(
                         "Expense Incurred",
                         "-₹" + String.format(Locale.US, "%,.0f", exp.getAmount()),
-                        "Purpose: " + (exp.getPurpose() != null ? exp.getPurpose() : ""),
+                        detailText,
                         exp.getRequestId() != null && !exp.getRequestId().isEmpty() ? "Request ID: " + exp.getRequestId() : "Operational Expense",
                         exp.getServiceCategory() != null ? exp.getServiceCategory() : "General",
                         exp.getExpenseDate(),
@@ -589,6 +595,10 @@ public class SanghaFundsActivity extends AppCompatActivity {
         etAmount.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         layout.addView(etAmount);
 
+        final EditText etPaidTo = new EditText(this);
+        etPaidTo.setHint("Expense Paid To (Vendor / Beneficiary Name) *");
+        layout.addView(etPaidTo);
+
         final EditText etPurpose = new EditText(this);
         etPurpose.setHint("Purpose / Details *");
         layout.addView(etPurpose);
@@ -600,10 +610,6 @@ public class SanghaFundsActivity extends AppCompatActivity {
         actvCategory.setAdapter(adapter);
         layout.addView(actvCategory);
 
-        final EditText etReqId = new EditText(this);
-        etReqId.setHint("Beneficiary / Request ID (Optional)");
-        layout.addView(etReqId);
-
         final EditText etRef = new EditText(this);
         etRef.setHint("Transaction Ref / Receipt No. *");
         layout.addView(etRef);
@@ -611,13 +617,13 @@ public class SanghaFundsActivity extends AppCompatActivity {
         builder.setView(layout);
         builder.setPositiveButton("Save Expense", (dialog, which) -> {
             String amtStr = etAmount.getText().toString().trim();
+            String paidTo = etPaidTo.getText().toString().trim();
             String purpose = etPurpose.getText().toString().trim();
             String cat = actvCategory.getText().toString().trim();
-            String reqId = etReqId.getText().toString().trim();
             String ref = etRef.getText().toString().trim();
 
-            if (amtStr.isEmpty() || purpose.isEmpty() || cat.isEmpty() || ref.isEmpty()) {
-                Toast.makeText(this, "Required fields cannot be empty.", Toast.LENGTH_SHORT).show();
+            if (amtStr.isEmpty() || paidTo.isEmpty() || purpose.isEmpty() || cat.isEmpty() || ref.isEmpty()) {
+                Toast.makeText(this, "Please fill in all mandatory fields (*).", Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -629,8 +635,9 @@ public class SanghaFundsActivity extends AppCompatActivity {
                         amt,
                         purpose,
                         cat,
-                        reqId.isEmpty() ? null : reqId,
-                        ref
+                        null,
+                        ref,
+                        paidTo
                 );
                 sanghaRepository.addExpense(expense);
                 loadFinancialDataFromFirebase();

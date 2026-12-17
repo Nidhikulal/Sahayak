@@ -259,6 +259,7 @@
                         android:id="@+id/actvTypeFilter"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:dropDownWidth="wrap_content"
                         android:fontFamily="@font/poppins"
                         android:inputType="none"
                         android:textSize="13sp" />
@@ -282,6 +283,7 @@
                         android:id="@+id/actvCategoryFilter"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:dropDownWidth="wrap_content"
                         android:fontFamily="@font/poppins"
                         android:inputType="none"
                         android:textSize="13sp" />

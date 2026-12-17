@@ -220,23 +220,31 @@ public class SanghaApplicationActivity extends AppCompatActivity {
     private void parseAndSetPastedLocation(String raw, TextView tvPickedPin) {
         if (raw == null || raw.trim().isEmpty()) return;
 
-        Matcher matcher = Pattern.compile("(-?\\d+\\.\\d+)[\\s,]+(-?\\d+\\.\\d+)").matcher(raw);
-        if (matcher.find() && matcher.group(1) != null && matcher.group(2) != null) {
-            try {
-                double lat = Double.parseDouble(matcher.group(1));
-                double lng = Double.parseDouble(matcher.group(2));
-                resolveAndSetAddressFromCoords(lat, lng, tvPickedPin);
-                return;
-            } catch (Exception ignored) {}
-        }
+        Toast.makeText(this, "Resolving pasted Google Maps link...", Toast.LENGTH_SHORT).show();
 
-        String cleanQuery = raw;
-        if (cleanQuery.contains("http://") || cleanQuery.contains("https://")) {
-            cleanQuery = cleanQuery.replaceAll("https?://\\S+", "").trim();
-        }
-        if (!cleanQuery.isEmpty()) {
-            searchLocationByName(cleanQuery, tvPickedPin);
-        }
+        com.sahayak.app.util.GoogleMapsUrlResolver.resolveLocationLink(raw, new com.sahayak.app.util.GoogleMapsUrlResolver.LocationResultCallback() {
+            @Override
+            public void onLocationResolved(double lat, double lng, String placeName) {
+                if (lat != 0.0 && lng != 0.0) {
+                    resolveAndSetAddressFromCoords(lat, lng, tvPickedPin);
+                    Toast.makeText(SanghaApplicationActivity.this, "Pasted location resolved!", Toast.LENGTH_SHORT).show();
+                } else if (placeName != null && !placeName.isEmpty()) {
+                    searchLocationByName(placeName, tvPickedPin);
+                } else {
+                    Toast.makeText(SanghaApplicationActivity.this, "Could not extract location from pasted link.", Toast.LENGTH_SHORT).show();
+                }
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                String cleanQuery = raw.replaceAll("https?://\\S+", "").trim();
+                if (!cleanQuery.isEmpty()) {
+                    searchLocationByName(cleanQuery, tvPickedPin);
+                } else {
+                    Toast.makeText(SanghaApplicationActivity.this, "Could not resolve pasted link. Try place search.", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
     }
 
     private void searchLocationByName(String query, TextView tvPickedPin) {
