@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -16,6 +17,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -27,9 +29,11 @@ import java.util.concurrent.Executors;
  */
 public class EmailServiceClient {
 
+    private static final String TAG = "EmailServiceClient";
+
     public static final String EMULATOR_BASE_URL = "http://10.0.2.2:3000";
-    public static final String DEVICE_BASE_URL = "http://192.168.1.100:3000";
-    public static final String DEFAULT_BASE_URL = "http://192.168.1.100:3000";
+    public static final String DEVICE_BASE_URL = "http://192.168.1.101:3000";
+    public static final String DEFAULT_BASE_URL = "http://192.168.1.101:3000";
 
     private static final String PREFS_NAME = "sahayak_email_prefs";
     private static final String KEY_BASE_URL = "nodemailer_base_url";
@@ -57,8 +61,10 @@ public class EmailServiceClient {
         if (context == null) return smartDefault;
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String url = prefs.getString(KEY_BASE_URL, smartDefault);
-        if (url == null || url.trim().isEmpty() || url.contains("192.168.1.101") || url.contains("10.124.39.155")) return smartDefault;
+        String url = prefs.getString(KEY_BASE_URL, null);
+        if (url == null || url.trim().isEmpty() || url.contains("192.168.1.100") || url.contains("10.124.39.155")) {
+            return smartDefault;
+        }
         return url.trim().replaceAll("/+$", "");
     }
 
@@ -121,7 +127,6 @@ public class EmailServiceClient {
             String resubmissionNote,
             EmailCallback callback
     ) {
-        String baseUrl = getBaseUrl(context);
         EXECUTOR.execute(() -> {
             try {
                 JSONObject payload = new JSONObject();
@@ -166,7 +171,7 @@ public class EmailServiceClient {
                     payload.put("documents", documents);
                 }
 
-                postJson(baseUrl + "/api/notify-admin", payload, callback);
+                postJsonWithFallback(context, "/api/notify-admin", payload, callback);
             } catch (Exception e) {
                 MAIN_HANDLER.post(() -> callback.onComplete(false, e.getMessage()));
             }
@@ -184,7 +189,6 @@ public class EmailServiceClient {
             String expiresAtFormatted,
             EmailCallback callback
     ) {
-        String baseUrl = getBaseUrl(context);
         EXECUTOR.execute(() -> {
             try {
                 JSONObject payload = new JSONObject();
@@ -196,72 +200,84 @@ public class EmailServiceClient {
                 payload.put("registrationToken", registrationToken != null ? registrationToken : "");
                 payload.put("expiresAtFormatted", expiresAtFormatted != null ? expiresAtFormatted : "");
 
-                postJson(baseUrl + "/api/notify-sangha-decision", payload, callback);
+                postJsonWithFallback(context, "/api/notify-sangha-decision", payload, callback);
             } catch (Exception e) {
                 MAIN_HANDLER.post(() -> callback.onComplete(false, e.getMessage()));
             }
         });
     }
 
-    private static void postJson(String endpoint, JSONObject body, EmailCallback callback) {
-        HttpURLConnection conn = null;
-        try {
-            URL url = new URL(endpoint);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(12000);
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+    private static void postJsonWithFallback(Context context, String path, JSONObject body, EmailCallback callback) {
+        List<String> candidates = new ArrayList<>();
+        String primary = getBaseUrl(context);
+        candidates.add(primary);
+        if (!candidates.contains(DEVICE_BASE_URL)) candidates.add(DEVICE_BASE_URL);
+        if (!candidates.contains(EMULATOR_BASE_URL)) candidates.add(EMULATOR_BASE_URL);
 
-            byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(bytes);
-            }
+        String lastError = "Server unreachable";
+        for (String baseUrl : candidates) {
+            String fullUrl = baseUrl.replaceAll("/+$", "") + path;
+            try {
+                Log.d(TAG, "Attempting email POST request to: " + fullUrl);
+                HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(6000);
+                conn.setReadTimeout(10000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            int code = conn.getResponseCode();
-            InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-            StringBuilder sb = new StringBuilder();
-            if (stream != null) {
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        sb.append(line);
+                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(bytes);
+                }
+
+                int code = conn.getResponseCode();
+                InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+                StringBuilder sb = new StringBuilder();
+                if (stream != null) {
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line);
+                        }
                     }
                 }
-            }
 
-            String respText = sb.toString();
-            if (code >= 200 && code < 300) {
-                boolean isSuccess = true;
-                String msg = "Email sent via Nodemailer.";
-                try {
-                    JSONObject json = new JSONObject(respText);
-                    if (json.has("success")) {
-                        isSuccess = json.getBoolean("success");
-                    }
-                    if (json.has("message")) {
-                        msg = json.getString("message");
-                    }
-                } catch (Exception ignored) {}
-                final boolean finalSuccess = isSuccess;
-                final String finalMsg = msg;
-                MAIN_HANDLER.post(() -> callback.onComplete(finalSuccess, finalMsg));
-            } else {
-                String err = respText;
-                try {
-                    JSONObject json = new JSONObject(respText);
-                    if (json.has("error")) err = json.getString("error");
-                } catch (Exception ignored) {
+                String respText = sb.toString();
+                conn.disconnect();
+
+                if (code >= 200 && code < 300) {
+                    boolean isSuccess = true;
+                    String msg = "Email sent via Nodemailer.";
+                    try {
+                        JSONObject json = new JSONObject(respText);
+                        if (json.has("success")) {
+                            isSuccess = json.getBoolean("success");
+                        }
+                        if (json.has("message")) {
+                            msg = json.getString("message");
+                        }
+                    } catch (Exception ignored) {}
+                    setBaseUrl(context, baseUrl);
+                    final boolean finalSuccess = isSuccess;
+                    final String finalMsg = msg;
+                    MAIN_HANDLER.post(() -> callback.onComplete(finalSuccess, finalMsg));
+                    return;
+                } else {
+                    String err = respText;
+                    try {
+                        JSONObject json = new JSONObject(respText);
+                        if (json.has("error")) err = json.getString("error");
+                    } catch (Exception ignored) {}
+                    lastError = err;
                 }
-                final String finalErr = err;
-                MAIN_HANDLER.post(() -> callback.onComplete(false, finalErr));
+            } catch (Exception e) {
+                Log.w(TAG, "Failed posting to " + fullUrl + ": " + e.getMessage());
+                lastError = e.getMessage();
             }
-        } catch (Exception e) {
-            final String msg = "Email server unreachable (" + e.getMessage() + ")";
-            MAIN_HANDLER.post(() -> callback.onComplete(false, msg));
-        } finally {
-            if (conn != null) conn.disconnect();
         }
+
+        final String finalErr = lastError;
+        MAIN_HANDLER.post(() -> callback.onComplete(false, "Email server unreachable: " + finalErr));
     }
 }

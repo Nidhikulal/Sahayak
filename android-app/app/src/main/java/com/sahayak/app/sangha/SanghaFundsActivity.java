@@ -203,31 +203,45 @@ public class SanghaFundsActivity extends AppCompatActivity {
                                 db.collection("sangha_donations").whereEqualTo("sanghaId", currentSanghaId).get()
                                         .addOnSuccessListener(donQuery -> {
                                             List<Donation> donations = new ArrayList<>();
-                                            double totalDonations = 0;
+                                            List<String> seenIds = new ArrayList<>();
+
+                                            if (sanghaRepository != null) {
+                                                List<Donation> repoDonations = sanghaRepository.getReceivedDonations(currentSanghaId);
+                                                if (repoDonations != null) {
+                                                    for (Donation d : repoDonations) {
+                                                        if (d == null) continue;
+                                                        String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+                                                        if (key != null && seenIds.contains(key)) continue;
+                                                        if (key != null) seenIds.add(key);
+                                                        donations.add(d);
+                                                    }
+                                                }
+                                            }
+
                                             for (QueryDocumentSnapshot docDon : donQuery) {
                                                 try {
                                                     Donation d = docDon.toObject(Donation.class);
                                                     if (d != null) {
+                                                        String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+                                                        if (key != null && seenIds.contains(key)) continue;
+                                                        if (key != null) seenIds.add(key);
                                                         donations.add(d);
-                                                        totalDonations += d.getAmount();
                                                     }
                                                 } catch (Exception e) {
                                                     Log.e(TAG, "Error parsing donation doc: " + e.getMessage());
                                                 }
                                             }
-                                            if (donations.isEmpty() && sanghaRepository != null) {
-                                                donations = sanghaRepository.getReceivedDonations(currentSanghaId);
-                                                if (donations != null) {
-                                                    for (Donation d : donations) {
-                                                        if (d != null) totalDonations += d.getAmount();
-                                                    }
-                                                }
+
+                                            double totalDonations = 0;
+                                            for (Donation d : donations) {
+                                                if (d != null) totalDonations += d.getAmount();
                                             }
+
                                             if (tvTotalDonationsAmount != null) {
                                                 tvTotalDonationsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalDonations));
                                             }
                                             final double finalDonations = totalDonations;
-                                            final List<Donation> finalDonationsList = donations != null ? donations : new ArrayList<>();
+                                            final List<Donation> finalDonationsList = donations;
 
                                             // 4. Fetch Contributions
                                             db.collection("sangha_contributions").whereEqualTo("sanghaId", currentSanghaId).get()

@@ -150,18 +150,46 @@ public class DonationRepository {
     }
 
     public synchronized void recordDonation(Donation donation) {
-        counter++;
+        if (donation == null) return;
         if (donation.getDonationId() == null || donation.getDonationId().isEmpty()) {
+            counter++;
             donation.setDonationId(String.format("DON-2026-%04d", counter));
         }
+
+        for (Donation d : donations) {
+            if (d == null) continue;
+            if (d.getDonationId() != null && d.getDonationId().equalsIgnoreCase(donation.getDonationId())) {
+                return;
+            }
+            if (d.getTransactionRef() != null && !d.getTransactionRef().isEmpty() && d.getTransactionRef().equalsIgnoreCase(donation.getTransactionRef())) {
+                return;
+            }
+        }
+
         donations.add(0, donation);
+
+        // Save to Firebase Firestore collection "sangha_donations"
+        try {
+            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                    .collection("sangha_donations")
+                    .document(donation.getDonationId())
+                    .set(donation);
+        } catch (Exception e) {
+            android.util.Log.e("DonationRepository", "Error syncing donation to Firestore: " + e.getMessage());
+        }
     }
 
     public synchronized List<Donation> getDonationsByCitizen(String citizenId) {
-        if (citizenId == null || citizenId.isEmpty()) return new ArrayList<>(donations);
         List<Donation> result = new ArrayList<>();
+        List<String> seenIds = new ArrayList<>();
+
         for (Donation d : donations) {
-            if (citizenId.equalsIgnoreCase(d.getCitizenId()) || d.getCitizenId() == null) {
+            if (d == null) continue;
+            String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+            if (key != null && seenIds.contains(key)) continue;
+            if (key != null) seenIds.add(key);
+
+            if (citizenId == null || citizenId.isEmpty() || citizenId.equalsIgnoreCase(d.getCitizenId()) || d.getCitizenId() == null) {
                 result.add(d);
             }
         }

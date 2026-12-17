@@ -180,6 +180,7 @@ public class DonationActivity extends AppCompatActivity {
             );
 
             donationRepository.recordDonation(donation);
+            com.sahayak.app.sangha.data.SanghaDataRepository.getInstance().addDonation(donation);
 
             if (requestId != null) {
                 MockRequestRepository.addRaisedAmount(requestId, amount);
