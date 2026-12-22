@@ -195,7 +195,29 @@ async function sendMail(to, subject, html, attachments = []) {
     attachments,
   });
 }
+// ── Test Email ────────────────────────────────────────────────────────────────
 
+app.get('/api/test-email', async (req, res) => {
+  try {
+    await sendMail(
+      ADMIN_EMAIL,
+      'Sahayak Email Server Test',
+      '<h2>Success!</h2><p>Your Sahayak email server is working on Vercel.</p>'
+    );
+
+    res.json({
+      ok: true,
+      message: 'Test email sent successfully!'
+    });
+  } catch (error) {
+    console.error('Test email failed:', error);
+
+    res.status(500).json({
+      ok: false,
+      error: error.message
+    });
+  }
+});s
 // ── Health ────────────────────────────────────────────────────────────────────
 
 app.get('/health', (_req, res) => {
