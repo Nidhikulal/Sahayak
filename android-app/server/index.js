@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const nodemailer = require('nodemailer');
 const cors = require('cors');
@@ -10,9 +11,9 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 const PORT = process.env.PORT || 3000;
-const SENDER_EMAIL = process.env.SMTP_USER || 'sahayakrequest@gmail.com';
-const SENDER_PASS = process.env.SMTP_PASS || 'qboc xxdt lzor dytr';
-const ADMIN_EMAIL = 'sahayakadmin65@gmail.com';
+const SENDER_EMAIL = process.env.SMTP_USER;
+const SENDER_PASS = process.env.SMTP_PASS;
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
 
 // Firebase project config (matches app/google-services.json)
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'sahayak-5c3fe';
