@@ -32,8 +32,8 @@ public class EmailServiceClient {
     private static final String TAG = "EmailServiceClient";
 
     public static final String EMULATOR_BASE_URL = "http://10.0.2.2:3000";
-    public static final String DEVICE_BASE_URL = "http://192.168.1.101:3000";
-    public static final String DEFAULT_BASE_URL = "http://192.168.1.101:3000";
+    public static final String DEVICE_BASE_URL = "http://172.17.5.213:3000";
+    public static final String DEFAULT_BASE_URL = "http://172.17.5.213:3000";
 
     private static final String PREFS_NAME = "sahayak_email_prefs";
     private static final String KEY_BASE_URL = "nodemailer_base_url";
