@@ -217,7 +217,7 @@ app.get('/api/test-email', async (req, res) => {
       error: error.message
     });
   }
-});s
+});
 // ── Health ────────────────────────────────────────────────────────────────────
 
 app.get('/health', (_req, res) => {
