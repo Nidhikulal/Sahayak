@@ -13,7 +13,11 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'sahayakadmin65@gmail.com';
 const SMTP_USER = process.env.SMTP_USER || 'sahayakrequest@gmail.com';
 const SMTP_PASS = process.env.SMTP_PASS || '';
-const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const PUBLIC_BASE_URL = (
+  process.env.PUBLIC_BASE_URL ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
+  `http://localhost:${PORT}`
+).replace(/\/$/, '');
 const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyDH8rQ9ewVE5cqGkLeKe42MjGohbK2K2cE';
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'sahayak-5c3fe';
 
@@ -573,12 +577,16 @@ function htmlResult(type, message) {
   </body></html>`;
 }
 
-// ── Start ─────────────────────────────────────────────────────────────────────
+// ── Start / Export ────────────────────────────────────────────────────────────
 
-app.listen(PORT, () => {
-  console.log(`\nSahayak Nodemailer server running on http://localhost:${PORT}`);
-  console.log(`Admin email:   ${ADMIN_EMAIL}`);
-  console.log(`SMTP ready:    ${isConfigured()}`);
-  console.log(`Public URL:    ${PUBLIC_BASE_URL}`);
-  console.log(`Firebase:      ${FIREBASE_PROJECT_ID}\n`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`\nSahayak Nodemailer server running on http://localhost:${PORT}`);
+    console.log(`Admin email:   ${ADMIN_EMAIL}`);
+    console.log(`SMTP ready:    ${isConfigured()}`);
+    console.log(`Public URL:    ${PUBLIC_BASE_URL}`);
+    console.log(`Firebase:      ${FIREBASE_PROJECT_ID}\n`);
+  });
+}
+
+module.exports = app;
