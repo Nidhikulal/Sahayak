@@ -178,13 +178,29 @@ public class SanghaDataRepository implements SanghaRepositoryInterface {
     @Override
     public List<Donation> getReceivedDonations(String sanghaId) {
         List<Donation> result = new ArrayList<>();
-        if (sanghaId == null || sanghaId.trim().isEmpty()) {
-            return result;
-        }
-
         List<Donation> all = DonationRepository.getInstance().getDonationsByCitizen(null);
+        List<String> seenIds = new ArrayList<>();
+
+        if (all == null) return result;
+        String cleanSanghaId = sanghaId != null ? sanghaId.trim().toLowerCase(java.util.Locale.ROOT) : "";
+
         for (Donation d : all) {
-            if (d.getSanghaId() != null && d.getSanghaId().equalsIgnoreCase(sanghaId.trim())) {
+            if (d == null) continue;
+            String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+            if (key != null && seenIds.contains(key)) continue;
+
+            String dSanghaId = d.getSanghaId() != null ? d.getSanghaId().trim().toLowerCase(java.util.Locale.ROOT) : "";
+            String dSanghaName = d.getSanghaName() != null ? d.getSanghaName().trim().toLowerCase(java.util.Locale.ROOT) : "";
+
+            boolean match = cleanSanghaId.isEmpty() ||
+                    dSanghaId.isEmpty() ||
+                    dSanghaId.equals(cleanSanghaId) ||
+                    dSanghaName.contains(cleanSanghaId) ||
+                    cleanSanghaId.contains(dSanghaName) ||
+                    Donation.TYPE_GENERAL.equalsIgnoreCase(d.getContributionType());
+
+            if (match) {
+                if (key != null) seenIds.add(key);
                 result.add(d);
             }
         }

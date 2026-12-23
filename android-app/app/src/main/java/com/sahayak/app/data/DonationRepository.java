@@ -197,13 +197,24 @@ public class DonationRepository {
     }
 
     public synchronized void recordDonation(Donation donation) {
-        counter++;
+        if (donation == null) return;
         if (donation.getDonationId() == null || donation.getDonationId().isEmpty()) {
             donation.setDonationId("DON-" + System.currentTimeMillis());
         }
+
+        for (Donation d : donations) {
+            if (d == null) continue;
+            if (d.getDonationId() != null && d.getDonationId().equalsIgnoreCase(donation.getDonationId())) {
+                return;
+            }
+            if (d.getTransactionRef() != null && !d.getTransactionRef().isEmpty() && d.getTransactionRef().equalsIgnoreCase(donation.getTransactionRef())) {
+                return;
+            }
+        }
+
         donations.add(0, donation);
 
-        // Persist donation to Firestore sangha_donations so Sangha Total Funds & Donations update immediately
+        // Persist donation to Firestore sangha_donations so Organization Total Funds & Donations update immediately
         try {
             FirebaseFirestore.getInstance()
                     .collection("sangha_donations")
@@ -217,10 +228,16 @@ public class DonationRepository {
     }
 
     public synchronized List<Donation> getDonationsByCitizen(String citizenId) {
-        if (citizenId == null || citizenId.isEmpty()) return new ArrayList<>(donations);
         List<Donation> result = new ArrayList<>();
+        List<String> seenIds = new ArrayList<>();
+
         for (Donation d : donations) {
-            if (citizenId.equalsIgnoreCase(d.getCitizenId()) || d.getCitizenId() == null) {
+            if (d == null) continue;
+            String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+            if (key != null && seenIds.contains(key)) continue;
+            if (key != null) seenIds.add(key);
+
+            if (citizenId == null || citizenId.isEmpty() || citizenId.equalsIgnoreCase(d.getCitizenId()) || d.getCitizenId() == null) {
                 result.add(d);
             }
         }

@@ -106,41 +106,45 @@ public class SanghaFundsActivity extends AppCompatActivity {
     }
 
     private void setupFilters() {
-        String[] types = {"All Types", "Donations", "Expenses"};
-        ArrayAdapter<String> typeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, types);
-        actvTypeFilter.setAdapter(typeAdapter);
-        actvTypeFilter.setText("All Types", false);
-        actvTypeFilter.setOnClickListener(v -> actvTypeFilter.showDropDown());
-        actvTypeFilter.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus) actvTypeFilter.showDropDown();
-        });
-        actvTypeFilter.setOnItemClickListener((parent, view, position, id) -> {
-            currentTypeFilter = types[position];
-            Log.d(TAG, "Type filter selected: " + currentTypeFilter);
-            loadFinancialDataFromFirebase();
-        });
+        if (actvTypeFilter != null) {
+            String[] types = {"All Types", "Donations", "Expenses"};
+            ArrayAdapter<String> typeAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, types);
+            actvTypeFilter.setAdapter(typeAdapter);
+            actvTypeFilter.setText("All Types", false);
+            actvTypeFilter.setOnClickListener(v -> actvTypeFilter.showDropDown());
+            actvTypeFilter.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) actvTypeFilter.showDropDown();
+            });
+            actvTypeFilter.setOnItemClickListener((parent, view, position, id) -> {
+                currentTypeFilter = types[position];
+                Log.d(TAG, "Type filter selected: " + currentTypeFilter);
+                loadFinancialDataFromFirebase();
+            });
+        }
 
-        String[] categories = {
-                "All Categories",
-                "Medical Assistance",
-                "Education Fees",
-                "Groceries and Food",
-                "General Welfare",
-                "Elderly Care",
-                "Other"
-        };
-        ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, categories);
-        actvCategoryFilter.setAdapter(catAdapter);
-        actvCategoryFilter.setText("All Categories", false);
-        actvCategoryFilter.setOnClickListener(v -> actvCategoryFilter.showDropDown());
-        actvCategoryFilter.setOnFocusChangeListener((v, hasFocus) -> {
-            if (hasFocus) actvCategoryFilter.showDropDown();
-        });
-        actvCategoryFilter.setOnItemClickListener((parent, view, position, id) -> {
-            currentCategoryFilter = categories[position];
-            Log.d(TAG, "Category filter selected: " + currentCategoryFilter);
-            loadFinancialDataFromFirebase();
-        });
+        if (actvCategoryFilter != null) {
+            String[] categories = {
+                    "All Categories",
+                    "Medical Assistance",
+                    "Education Fees",
+                    "Groceries and Food",
+                    "General Welfare",
+                    "Elderly Care",
+                    "Other"
+            };
+            ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, categories);
+            actvCategoryFilter.setAdapter(catAdapter);
+            actvCategoryFilter.setText("All Categories", false);
+            actvCategoryFilter.setOnClickListener(v -> actvCategoryFilter.showDropDown());
+            actvCategoryFilter.setOnFocusChangeListener((v, hasFocus) -> {
+                if (hasFocus) actvCategoryFilter.showDropDown();
+            });
+            actvCategoryFilter.setOnItemClickListener((parent, view, position, id) -> {
+                currentCategoryFilter = categories[position];
+                Log.d(TAG, "Category filter selected: " + currentCategoryFilter);
+                loadFinancialDataFromFirebase();
+            });
+        }
     }
 
     private void loadFinancialDataFromFirebase() {
@@ -199,31 +203,45 @@ public class SanghaFundsActivity extends AppCompatActivity {
                                 db.collection("sangha_donations").whereEqualTo("sanghaId", currentSanghaId).get()
                                         .addOnSuccessListener(donQuery -> {
                                             List<Donation> donations = new ArrayList<>();
-                                            double totalDonations = 0;
+                                            List<String> seenIds = new ArrayList<>();
+
+                                            if (sanghaRepository != null) {
+                                                List<Donation> repoDonations = sanghaRepository.getReceivedDonations(currentSanghaId);
+                                                if (repoDonations != null) {
+                                                    for (Donation d : repoDonations) {
+                                                        if (d == null) continue;
+                                                        String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+                                                        if (key != null && seenIds.contains(key)) continue;
+                                                        if (key != null) seenIds.add(key);
+                                                        donations.add(d);
+                                                    }
+                                                }
+                                            }
+
                                             for (QueryDocumentSnapshot docDon : donQuery) {
                                                 try {
                                                     Donation d = docDon.toObject(Donation.class);
                                                     if (d != null) {
+                                                        String key = d.getDonationId() != null ? d.getDonationId() : d.getTransactionRef();
+                                                        if (key != null && seenIds.contains(key)) continue;
+                                                        if (key != null) seenIds.add(key);
                                                         donations.add(d);
-                                                        totalDonations += d.getAmount();
                                                     }
                                                 } catch (Exception e) {
                                                     Log.e(TAG, "Error parsing donation doc: " + e.getMessage());
                                                 }
                                             }
-                                            if (donations.isEmpty() && sanghaRepository != null) {
-                                                donations = sanghaRepository.getReceivedDonations(currentSanghaId);
-                                                if (donations != null) {
-                                                    for (Donation d : donations) {
-                                                        if (d != null) totalDonations += d.getAmount();
-                                                    }
-                                                }
+
+                                            double totalDonations = 0;
+                                            for (Donation d : donations) {
+                                                if (d != null) totalDonations += d.getAmount();
                                             }
+
                                             if (tvTotalDonationsAmount != null) {
                                                 tvTotalDonationsAmount.setText("₹" + String.format(Locale.US, "%,.0f", totalDonations));
                                             }
                                             final double finalDonations = totalDonations;
-                                            final List<Donation> finalDonationsList = donations != null ? donations : new ArrayList<>();
+                                            final List<Donation> finalDonationsList = donations;
 
                                             // 4. Fetch Contributions
                                             db.collection("sangha_contributions").whereEqualTo("sanghaId", currentSanghaId).get()
@@ -351,7 +369,10 @@ public class SanghaFundsActivity extends AppCompatActivity {
         if ("All Types".equalsIgnoreCase(currentTypeFilter) || "Expenses".equalsIgnoreCase(currentTypeFilter)) {
             for (SanghaExpense exp : expenses) {
                 if (!matchesCategory(exp.getServiceCategory(), exp.getPurpose())) continue;
-                if (!matchesSearch(exp.getBeneficiaryName(), exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())) continue;
+                if (!matchesSearch(exp.getPaidTo(), exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())
+                        && !matchesSearch(exp.getBeneficiaryName(), exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())) continue;
+                String detailText = (exp.getPaidTo() != null && !exp.getPaidTo().isEmpty() ? "Paid To: " + exp.getPaidTo() + " • " : "")
+                        + "Purpose: " + (exp.getPurpose() != null ? exp.getPurpose() : "");
                 StringBuilder detail2 = new StringBuilder();
                 if (exp.getBeneficiaryName() != null && !exp.getBeneficiaryName().trim().isEmpty()) {
                     detail2.append("Beneficiary: ").append(exp.getBeneficiaryName().trim());
@@ -366,7 +387,7 @@ public class SanghaFundsActivity extends AppCompatActivity {
                 items.add(new TransactionItem(
                         "Expense Incurred",
                         "-₹" + String.format(Locale.US, "%,.0f", exp.getAmount()),
-                        "Purpose: " + (exp.getPurpose() != null ? exp.getPurpose() : ""),
+                        detailText,
                         detail2.toString(),
                         exp.getServiceCategory() != null ? exp.getServiceCategory() : "General",
                         exp.getExpenseDate(),
@@ -600,6 +621,10 @@ public class SanghaFundsActivity extends AppCompatActivity {
         etAmount.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         layout.addView(etAmount);
 
+        final EditText etPaidTo = new EditText(this);
+        etPaidTo.setHint("Expense Paid To (Vendor / Beneficiary Name) *");
+        layout.addView(etPaidTo);
+
         final EditText etPurpose = new EditText(this);
         etPurpose.setHint("Purpose / Details *");
         layout.addView(etPurpose);
@@ -626,14 +651,15 @@ public class SanghaFundsActivity extends AppCompatActivity {
         builder.setView(layout);
         builder.setPositiveButton("Save Expense", (dialog, which) -> {
             String amtStr = etAmount.getText().toString().trim();
+            String paidTo = etPaidTo.getText().toString().trim();
             String purpose = etPurpose.getText().toString().trim();
             String cat = actvCategory.getText().toString().trim();
             String beneficiaryName = etBeneficiaryName.getText().toString().trim();
             String reqId = etReqId.getText().toString().trim();
             String ref = etRef.getText().toString().trim();
 
-            if (amtStr.isEmpty() || purpose.isEmpty() || cat.isEmpty() || beneficiaryName.isEmpty() || ref.isEmpty()) {
-                Toast.makeText(this, "Required fields cannot be empty.", Toast.LENGTH_SHORT).show();
+            if (amtStr.isEmpty() || paidTo.isEmpty() || purpose.isEmpty() || cat.isEmpty() || beneficiaryName.isEmpty() || ref.isEmpty()) {
+                Toast.makeText(this, "Please fill in all mandatory fields (*).", Toast.LENGTH_SHORT).show();
                 return;
             }
 
@@ -646,7 +672,8 @@ public class SanghaFundsActivity extends AppCompatActivity {
                         purpose,
                         cat,
                         reqId.isEmpty() ? null : reqId,
-                        ref
+                        ref,
+                        paidTo
                 );
                 expense.setBeneficiaryName(beneficiaryName);
                 sanghaRepository.addExpense(expense);
