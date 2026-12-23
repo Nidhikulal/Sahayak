@@ -25,6 +25,9 @@ const transporter = nodemailer.createTransport({
   auth: {
     user: SENDER_EMAIL,
     pass: SENDER_PASS
+  },
+  tls: {
+    rejectUnauthorized: false
   }
 });
 
@@ -33,15 +36,36 @@ const applicationsStore = new Map();
 const sanghasStore = new Map();
 
 function getLanIp() {
+  if (process.env.LAN_IP) return process.env.LAN_IP;
   const interfaces = os.networkInterfaces();
+  const candidates = [];
   for (const name of Object.keys(interfaces)) {
+    const lower = name.toLowerCase();
+    const isVirtual = lower.includes('vethernet')
+      || lower.includes('wsl')
+      || lower.includes('hyper-v')
+      || lower.includes('vmware')
+      || lower.includes('virtualbox')
+      || lower.includes('docker');
     for (const iface of interfaces[name]) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address;
+      if (iface.family === 'IPv4' && !iface.internal && !iface.address.startsWith('169.254.')) {
+        candidates.push({
+          name,
+          address: iface.address,
+          isVirtual,
+          isExactWifi: lower === 'wi-fi' || lower === 'wlan',
+          isWifi: lower.includes('wi-fi') || lower.includes('wifi') || lower.includes('wlan'),
+          isHotspot: iface.address === '192.168.137.1'
+        });
       }
     }
   }
-  return '127.0.0.1';
+  const preferred = candidates.find(c => !c.isVirtual && c.isExactWifi && !c.isHotspot)
+    || candidates.find(c => !c.isVirtual && c.isWifi && !c.isHotspot)
+    || candidates.find(c => !c.isVirtual && !c.isHotspot)
+    || candidates.find(c => !c.isVirtual)
+    || candidates[0];
+  return preferred ? preferred.address : '127.0.0.1';
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -291,8 +315,44 @@ app.post('/api/notify-admin', async (req, res) => {
   try {
     const data = req.body;
     const { applicationId, reviewToken, organizationName } = data;
+    console.log(`📨 Received /api/notify-admin for ${applicationId} (${organizationName})`);
 
     applicationsStore.set(applicationId, { ...data, status: 'PENDING', submittedAt: new Date() });
+
+    // Ensure application also exists in Firestore if client was offline when submitting
+    if (applicationId) {
+      getFirestoreDoc('sangha_applications', applicationId).then(existing => {
+        if (!existing) {
+          const now = new Date();
+          return patchFirestoreDoc('sangha_applications', applicationId, {
+            applicationId,
+            organizationName: data.organizationName || '',
+            registrationNo: data.registrationNo || '',
+            regNoUpper: (data.registrationNo || '').toUpperCase(),
+            contactPerson: data.contactPerson || '',
+            email: data.email || '',
+            emailLower: (data.email || '').toLowerCase(),
+            mobile: data.mobile || '',
+            district: data.district || '',
+            locality: data.locality || '',
+            city: data.city || '',
+            pincode: data.pincode || '',
+            state: data.state || '',
+            latitude: typeof data.latitude === 'number' ? data.latitude : 0,
+            longitude: typeof data.longitude === 'number' ? data.longitude : 0,
+            address: data.address || '',
+            description: data.description || '',
+            username: data.username || '',
+            documentCount: data.documentCount || 0,
+            status: 'PENDING',
+            reviewToken: reviewToken || '',
+            submittedAt: now,
+            updatedAt: now,
+            registrationTokenUsed: false
+          });
+        }
+      }).catch(err => console.warn('Firestore backup save warning:', err.message));
+    }
 
     let rawHost = req.get('host') || `localhost:${PORT}`;
     if (rawHost.startsWith('10.0.2.2') || rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1')) {
@@ -645,22 +705,34 @@ app.post('/api/notify-sangha-decision', async (req, res) => {
       </div>
     `;
 
-    if (SENDER_PASS) {
-      await transporter.sendMail({
-        from: SENDER_EMAIL,
-        to: toEmail,
-        subject: subject,
-        html: html
-      }).catch(err => console.warn('Decision mail notice:', err.message));
+    let sent = false;
+    let sendErr = null;
+    if (SENDER_PASS && toEmail) {
+      try {
+        await transporter.sendMail({
+          from: SENDER_EMAIL,
+          to: toEmail,
+          subject: subject,
+          html: html
+        });
+        sent = true;
+        console.log(`✅ Decision email (${decision}) sent to ${toEmail}`);
+      } catch (err) {
+        sendErr = err.message;
+        console.warn('❌ Decision mail error:', err.message);
+      }
     }
 
-    return res.status(200).json({ success: true, message: 'Decision email processed.' });
+    return res.status(200).json({
+      success: sent,
+      message: sent ? `Decision email sent to ${toEmail}` : `Decision saved, but email failed: ${sendErr || 'Missing SMTP config or recipient'}`
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`\n======================================================`);
   console.log(`🚀 Sahayak Email Server listening on port ${PORT}`);
   console.log(`🌐 LAN Address: http://${getLanIp()}:${PORT}`);

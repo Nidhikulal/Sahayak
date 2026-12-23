@@ -38,7 +38,7 @@
                 android:layout_height="wrap_content"
                 android:layout_centerInParent="true"
                 android:fontFamily="@font/poppins"
-                android:text="Sangha Registration"
+                android:text="Organization Registration"
                 android:textColor="@color/white"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -73,7 +73,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:fontFamily="@font/poppins"
-                    android:text="Newly registered Sanghas require administrative approval before receiving ground verification access."
+                    android:text="Newly registered Organizations require administrative approval before receiving ground verification access."
                     android:textColor="@color/sahayak_text_secondary"
                     android:textSize="13sp" />
 
@@ -84,7 +84,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
-                    android:hint="Sangha / Organisation Name *"
+                    android:hint="Organization Name *"
                     app:boxCornerRadiusBottomEnd="12dp"
                     app:boxCornerRadiusBottomStart="12dp"
                     app:boxCornerRadiusTopEnd="12dp"

@@ -132,7 +132,7 @@
                 android:layout_marginTop="4dp"
                 android:fontFamily="@font/poppins"
                 android:gravity="center"
-                android:text="Sponsor funds to approved Sanghas to make your first community contribution."
+                android:text="Sponsor funds to approved Organizations to make your first community contribution."
                 android:textColor="@color/sahayak_text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>

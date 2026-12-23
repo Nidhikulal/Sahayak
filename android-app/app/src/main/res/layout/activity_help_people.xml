@@ -176,7 +176,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/poppins"
-                        android:text="2. Forwarded to Local Approved Sangha"
+                        android:text="2. Forwarded to Local Approved Organization"
                         android:textColor="@color/sahayak_text_primary"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -186,7 +186,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:fontFamily="@font/poppins"
-                        android:text="Approved local Sanghas visit the beneficiary's actual address to verify genuineness."
+                        android:text="Approved local Organizations visit the beneficiary's actual address to verify genuineness."
                         android:textColor="@color/sahayak_text_secondary"
                         android:textSize="12sp" />
 

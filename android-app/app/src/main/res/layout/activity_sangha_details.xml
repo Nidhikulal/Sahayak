@@ -39,7 +39,7 @@
                 android:layout_height="wrap_content"
                 android:layout_centerInParent="true"
                 android:fontFamily="@font/poppins"
-                android:text="Sangha Details"
+                android:text="Organization Details"
                 android:textColor="@color/white"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -93,7 +93,7 @@
                             android:paddingTop="4dp"
                             android:paddingEnd="10dp"
                             android:paddingBottom="4dp"
-                            android:text="✓ VERIFIED &amp; APPROVED SANGHA"
+                            android:text="✓ VERIFIED &amp; APPROVED ORGANIZATION"
                             android:textColor="@color/sahayak_primary_dark"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -241,7 +241,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:fontFamily="@font/poppins"
-                            android:text="Contribute funds towards general community relief activities conducted by this Sangha."
+                            android:text="Contribute funds towards general community relief activities conducted by this Organization."
                             android:textColor="@color/sahayak_text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>

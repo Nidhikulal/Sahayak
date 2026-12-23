@@ -1,14 +1,22 @@
 package com.sahayak.app.data;
 
+import android.util.Log;
+
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.sahayak.app.models.Donation;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class DonationRepository {
+    private static final String TAG = "DonationRepository";
     private static DonationRepository instance;
     private final List<Donation> donations = new ArrayList<>();
     private static int counter = 30;
+    private ListenerRegistration snapshotRegistration;
 
     private DonationRepository() {
         // Pre-populate sample donations for SNG-001 with duplicate/similar categories for robust filtering
@@ -140,6 +148,45 @@ public class DonationRepository {
         );
         d8.setTransactionDate(System.currentTimeMillis() - 86400000L * 2);
         donations.add(d8);
+        startRealtimeSync();
+    }
+
+    private synchronized void startRealtimeSync() {
+        if (snapshotRegistration != null) return;
+        try {
+            snapshotRegistration = FirebaseFirestore.getInstance()
+                    .collection("sangha_donations")
+                    .addSnapshotListener((query, error) -> {
+                        if (error != null) {
+                            Log.e(TAG, "Firestore sangha_donations listener failed: " + error.getMessage());
+                            return;
+                        }
+                        if (query == null) return;
+                        synchronized (DonationRepository.this) {
+                            for (QueryDocumentSnapshot doc : query) {
+                                Donation d = doc.toObject(Donation.class);
+                                if (d == null) continue;
+                                if (d.getDonationId() == null || d.getDonationId().isEmpty()) {
+                                    d.setDonationId(doc.getId());
+                                }
+                                boolean found = false;
+                                for (int i = 0; i < donations.size(); i++) {
+                                    if (Objects.equals(donations.get(i).getDonationId(), d.getDonationId())) {
+                                        donations.set(i, d);
+                                        found = true;
+                                        break;
+                                    }
+                                }
+                                if (!found) {
+                                    donations.add(0, d);
+                                }
+                            }
+                            donations.sort((a, b) -> Long.compare(b.getTransactionDate(), a.getTransactionDate()));
+                        }
+                    });
+        } catch (Exception e) {
+            Log.e(TAG, "Error starting Firestore donations sync: " + e.getMessage());
+        }
     }
 
     public static synchronized DonationRepository getInstance() {
@@ -152,9 +199,21 @@ public class DonationRepository {
     public synchronized void recordDonation(Donation donation) {
         counter++;
         if (donation.getDonationId() == null || donation.getDonationId().isEmpty()) {
-            donation.setDonationId(String.format("DON-2026-%04d", counter));
+            donation.setDonationId("DON-" + System.currentTimeMillis());
         }
         donations.add(0, donation);
+
+        // Persist donation to Firestore sangha_donations so Sangha Total Funds & Donations update immediately
+        try {
+            FirebaseFirestore.getInstance()
+                    .collection("sangha_donations")
+                    .document(donation.getDonationId())
+                    .set(donation)
+                    .addOnSuccessListener(unused -> Log.d(TAG, "Donation synced to Firestore: " + donation.getDonationId()))
+                    .addOnFailureListener(e -> Log.e(TAG, "Failed to sync donation to Firestore: " + e.getMessage()));
+        } catch (Exception e) {
+            Log.e(TAG, "Exception syncing donation to Firestore: " + e.getMessage());
+        }
     }
 
     public synchronized List<Donation> getDonationsByCitizen(String citizenId) {

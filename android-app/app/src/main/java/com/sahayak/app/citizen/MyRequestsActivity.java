@@ -19,6 +19,8 @@ import com.sahayak.app.R;
 import com.sahayak.app.data.SessionManager;
 import com.sahayak.app.models.User;
 
+import android.widget.Toast;
+
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -34,12 +36,26 @@ public class MyRequestsActivity extends AppCompatActivity {
     private List<AssistanceRequest> allUserRequests = new ArrayList<>();
     private String currentFilter = "ALL";
 
+    private final MockRequestRepository.RequestListListener requestsListener = this::loadRequests;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_my_requests);
 
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
+
+        View btnRefresh = findViewById(R.id.btnRefresh);
+        if (btnRefresh != null) {
+            btnRefresh.setOnClickListener(v -> {
+                btnRefresh.setEnabled(false);
+                MockRequestRepository.refreshFromFirestore(() -> {
+                    btnRefresh.setEnabled(true);
+                    loadRequests();
+                    Toast.makeText(MyRequestsActivity.this, "Requests refreshed", Toast.LENGTH_SHORT).show();
+                });
+            });
+        }
 
         rvRequests = findViewById(R.id.rvRequests);
         layoutEmpty = findViewById(R.id.layoutEmpty);
@@ -64,9 +80,22 @@ public class MyRequestsActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        MockRequestRepository.addListener(requestsListener);
+        MockRequestRepository.startRealtimeSync();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        MockRequestRepository.removeListener(requestsListener);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
-        loadRequests();
+        MockRequestRepository.refreshFromFirestore(this::loadRequests);
     }
 
     private void loadRequests() {
@@ -148,9 +177,9 @@ public class MyRequestsActivity extends AppCompatActivity {
 
             holder.tvAssignedSangha.setVisibility(View.VISIBLE);
             if (r.assignedSanghaName != null && !r.assignedSanghaName.isEmpty()) {
-                holder.tvAssignedSangha.setText("Assigned Sangha: " + r.assignedSanghaName);
+                holder.tvAssignedSangha.setText("Assigned Organization: " + r.assignedSanghaName);
             } else {
-                holder.tvAssignedSangha.setText("Awaiting Sangha Assignment");
+                holder.tvAssignedSangha.setText("Awaiting Organization Assignment");
             }
 
             holder.cardRequest.setOnClickListener(v -> {

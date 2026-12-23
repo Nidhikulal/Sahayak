@@ -26,7 +26,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_toStartOf="@id/btnLogout"
+                android:layout_toStartOf="@id/btnRefreshDashboard"
                 android:orientation="vertical">
 
                 <TextView
@@ -90,6 +90,17 @@
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnRefreshDashboard"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_centerVertical="true"
+                android:layout_toStartOf="@id/btnLogout"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Refresh Dashboard"
+                android:src="@drawable/ic_refresh"
+                app:tint="@color/white" />
 
             <ImageButton
                 android:id="@+id/btnLogout"
@@ -509,7 +520,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/poppins"
-                    android:text="View annual budget, donations, expenses, and inter-Sangha contributions."
+                    android:text="View annual budget, donations, expenses, and inter-Organization contributions."
                     android:textColor="@color/sahayak_text_secondary"
                     android:textSize="11sp" />
 
@@ -605,7 +616,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="@font/poppins"
-                            android:text="Review &amp; filter requests assigned to your Sangha"
+                            android:text="Review &amp; filter requests assigned to your Organization"
                             android:textColor="@color/sahayak_text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>

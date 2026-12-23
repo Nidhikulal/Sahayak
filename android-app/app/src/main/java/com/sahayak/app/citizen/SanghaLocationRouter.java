@@ -41,7 +41,8 @@ public class SanghaLocationRouter {
     }
 
     /**
-     * Finds the nearest approved and active Sangha to the given assistance request coordinates.
+     * Finds the nearest/best-matching approved and active Sangha to the given assistance request
+     * using Pincode, Locality/City/District, and Haversine GPS distance.
      * Excludes any Sangha IDs listed in request.rejectedSanghaIds or explicitly passed excluded list.
      */
     public static SanghaMatchResult findNearestEligibleSangha(AssistanceRequest request, List<String> excludedSanghaIds) {
@@ -69,67 +70,142 @@ public class SanghaLocationRouter {
 
         if (eligibleSanghas.isEmpty()) return null;
 
-        double reqLat = request != null && request.latitude != null ? request.latitude : 12.8756;
-        double reqLng = request != null && request.longitude != null ? request.longitude : 74.8432;
+        String reqPin = extractPincode(
+                request != null ? request.pincode : null,
+                request != null ? request.houseAddress : null
+        );
+        String reqLoc = safeLower(request != null ? request.locality : null);
+        String reqCity = safeLower(request != null ? request.city : null);
+        String reqDist = safeLower(request != null ? request.district : null);
 
-        if (request != null) {
-            String rAddr = request.houseAddress != null ? request.houseAddress : "";
-            String rLoc = request.locality != null ? request.locality : "";
-            String rCity = request.city != null ? request.city : "";
-            String rDist = request.district != null ? request.district : "";
-            double[] resolvedReq = {reqLat, reqLng};
-            resolveCoordinates(rAddr, rLoc, rCity, rDist, resolvedReq);
-            String rCombined = (rAddr + " " + rLoc + " " + rCity).toLowerCase(Locale.ROOT);
-            if (reqLat == 12.8756 && reqLng == 74.8432 || reqLat == 0.0 || reqLng == 0.0 ||
-                    rCombined.contains("bc road") || rCombined.contains("bcroad") || rCombined.contains("b.c. road") ||
-                    rCombined.contains("bantwal") || rCombined.contains("puttur") || rCombined.contains("belthangady")) {
-                reqLat = resolvedReq[0];
-                reqLng = resolvedReq[1];
-            }
+        double reqLat = request != null && request.latitude != null ? request.latitude : 0.0;
+        double reqLng = request != null && request.longitude != null ? request.longitude : 0.0;
+        if (!hasValidCoords(reqLat, reqLng) && request != null) {
+            double[] resolvedReq = {0.0, 0.0};
+            resolveCoordinates(
+                    safeStr(request.houseAddress),
+                    safeStr(request.locality),
+                    safeStr(request.city),
+                    safeStr(request.district),
+                    resolvedReq
+            );
+            reqLat = resolvedReq[0];
+            reqLng = resolvedReq[1];
         }
 
-        class SanghaDistancePair {
+        class SanghaCandidate {
             final Sangha sangha;
-            final double distance;
+            final int matchTier; // Lower is better: 0=exact pincode, 1=same locality, 2=same city, 3=GPS/district, 4=fallback
+            final double distanceKm;
+            final long pinDiff;
 
-            SanghaDistancePair(Sangha sangha, double distance) {
+            SanghaCandidate(Sangha sangha, int matchTier, double distanceKm, long pinDiff) {
                 this.sangha = sangha;
-                this.distance = distance;
+                this.matchTier = matchTier;
+                this.distanceKm = distanceKm;
+                this.pinDiff = pinDiff;
             }
         }
 
-        List<SanghaDistancePair> pairs = new ArrayList<>();
+        List<SanghaCandidate> candidates = new ArrayList<>();
 
         for (Sangha sangha : eligibleSanghas) {
+            String sanghaPin = extractPincode(sangha.getPincode(), sangha.getFullAddress());
+            String sanghaLoc = safeLower(sangha.getLocality());
+            String sanghaCity = safeLower(sangha.getCity());
+            String sanghaDist = safeLower(sangha.getDistrict());
+            String sanghaAddr = safeLower(sangha.getFullAddress());
+
             double sanghaLat = sangha.getLatitude();
             double sanghaLng = sangha.getLongitude();
-
-            String addr = sangha.getFullAddress() != null ? sangha.getFullAddress() : "";
-            String loc = sangha.getLocality() != null ? sangha.getLocality() : "";
-            String city = sangha.getCity() != null ? sangha.getCity() : "";
-            String dist = sangha.getDistrict() != null ? sangha.getDistrict() : "";
-
-            double[] resolvedSangha = {sanghaLat, sanghaLng};
-            resolveCoordinates(addr, loc, city, dist, resolvedSangha);
-            String sCombined = (addr + " " + loc + " " + city + " " + sangha.getName()).toLowerCase(Locale.ROOT);
-
-            if (sanghaLat == 12.8756 && sanghaLng == 74.8432 || sanghaLat == 0.0 || sanghaLng == 0.0 ||
-                    sCombined.contains("bc road") || sCombined.contains("bcroad") || sCombined.contains("b.c. road") ||
-                    sCombined.contains("bantwal") || sCombined.contains("puttur") || sCombined.contains("belthangady") ||
-                    sCombined.contains("vamanjoor") || sCombined.contains("surathkal") || sCombined.contains("kodialbail")) {
+            if (!hasValidCoords(sanghaLat, sanghaLng)) {
+                double[] resolvedSangha = {0.0, 0.0};
+                resolveCoordinates(
+                        safeStr(sangha.getFullAddress()),
+                        safeStr(sangha.getLocality()),
+                        safeStr(sangha.getCity()),
+                        safeStr(sangha.getDistrict()),
+                        resolvedSangha
+                );
                 sanghaLat = resolvedSangha[0];
                 sanghaLng = resolvedSangha[1];
             }
 
-            double distKm = calculateHaversineDistanceKm(reqLat, reqLng, sanghaLat, sanghaLng);
-            pairs.add(new SanghaDistancePair(sangha, distKm));
+            boolean bothHaveCoords = hasValidCoords(reqLat, reqLng) && hasValidCoords(sanghaLat, sanghaLng);
+            double distKm = bothHaveCoords
+                    ? calculateHaversineDistanceKm(reqLat, reqLng, sanghaLat, sanghaLng)
+                    : Double.MAX_VALUE;
+
+            boolean exactPin = !reqPin.isEmpty() && reqPin.equals(sanghaPin);
+            boolean sameLocality = !reqLoc.isEmpty()
+                    && (reqLoc.equals(sanghaLoc) || (!sanghaLoc.isEmpty() && (sanghaLoc.contains(reqLoc) || reqLoc.contains(sanghaLoc))) || sanghaAddr.contains(reqLoc));
+            boolean sameCity = !reqCity.isEmpty()
+                    && (reqCity.equals(sanghaCity) || (!sanghaCity.isEmpty() && (sanghaCity.contains(reqCity) || reqCity.contains(sanghaCity))));
+            boolean sameDistrict = !reqDist.isEmpty() && reqDist.equals(sanghaDist);
+
+            int tier;
+            if (exactPin) {
+                tier = 0;
+            } else if (sameLocality) {
+                tier = 1;
+            } else if (sameCity) {
+                tier = 2;
+            } else if (bothHaveCoords || sameDistrict) {
+                tier = 3;
+            } else {
+                tier = 4;
+            }
+
+            long pinDiff = computePinDiff(reqPin, sanghaPin);
+            candidates.add(new SanghaCandidate(sangha, tier, distKm, pinDiff));
         }
 
-        // Sort by distance ascending (nearest to farthest)
-        pairs.sort((a, b) -> Double.compare(a.distance, b.distance));
+        candidates.sort((a, b) -> {
+            int tierCmp = Integer.compare(a.matchTier, b.matchTier);
+            if (tierCmp != 0) return tierCmp;
 
-        SanghaDistancePair nearest = pairs.get(0);
-        return new SanghaMatchResult(nearest.sangha.getSanghaId(), nearest.sangha.getName(), nearest.distance);
+            int distCmp = Double.compare(a.distanceKm, b.distanceKm);
+            if (distCmp != 0) return distCmp;
+
+            return Long.compare(a.pinDiff, b.pinDiff);
+        });
+
+        SanghaCandidate best = candidates.get(0);
+        double reportedDist = best.distanceKm < Double.MAX_VALUE ? best.distanceKm : 0.0;
+        return new SanghaMatchResult(best.sangha.getSanghaId(), best.sangha.getName(), reportedDist);
+    }
+
+    private static boolean hasValidCoords(double lat, double lng) {
+        return lat != 0.0 && lng != 0.0 && Math.abs(lat) <= 90.0 && Math.abs(lng) <= 180.0;
+    }
+
+    private static String safeStr(String s) {
+        return s != null ? s : "";
+    }
+
+    private static String safeLower(String s) {
+        return s != null ? s.trim().toLowerCase(Locale.ROOT) : "";
+    }
+
+    private static String extractPincode(String explicitPin, String addressFallback) {
+        if (explicitPin != null) {
+            String digits = explicitPin.replaceAll("[^0-9]", "");
+            if (digits.length() == 6) return digits;
+        }
+        if (addressFallback != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b(\\d{6})\\b").matcher(addressFallback);
+            if (m.find() && m.group(1) != null) return m.group(1);
+        }
+        return "";
+    }
+
+    private static long computePinDiff(String pinA, String pinB) {
+        if (pinA.length() == 6 && pinB.length() == 6) {
+            try {
+                return Math.abs(Long.parseLong(pinA) - Long.parseLong(pinB));
+            } catch (NumberFormatException ignored) {}
+        }
+        return Long.MAX_VALUE;
     }
 
     private static void resolveCoordinates(String address, String locality, String city, String district, double[] latLngInOut) {

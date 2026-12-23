@@ -28,8 +28,8 @@ import java.util.concurrent.Executors;
 public class EmailServiceClient {
 
     public static final String EMULATOR_BASE_URL = "http://10.0.2.2:3000";
-    public static final String DEVICE_BASE_URL = "http://192.168.1.100:3000";
-    public static final String DEFAULT_BASE_URL = "http://192.168.1.100:3000";
+    public static final String DEVICE_BASE_URL = "http://172.17.3.143:3000";
+    public static final String DEFAULT_BASE_URL = "http://172.17.3.143:3000";
 
     private static final String PREFS_NAME = "sahayak_email_prefs";
     private static final String KEY_BASE_URL = "nodemailer_base_url";
@@ -45,11 +45,16 @@ public class EmailServiceClient {
         return (Build.FINGERPRINT.startsWith("generic")
                 || Build.FINGERPRINT.startsWith("unknown")
                 || Build.MODEL.contains("google_sdk")
+                || Build.MODEL.contains("sdk_gphone")
                 || Build.MODEL.contains("Emulator")
                 || Build.MODEL.contains("Android SDK built for x86")
                 || Build.MANUFACTURER.contains("Genymotion")
                 || (Build.BRAND.startsWith("generic") && Build.DEVICE.startsWith("generic"))
-                || "google_sdk".equals(Build.PRODUCT));
+                || Build.DEVICE.startsWith("emu64")
+                || Build.HARDWARE.contains("goldfish")
+                || Build.HARDWARE.contains("ranchu")
+                || "google_sdk".equals(Build.PRODUCT)
+                || Build.PRODUCT.contains("sdk_gphone"));
     }
 
     public static String getBaseUrl(Context context) {
@@ -58,7 +63,10 @@ public class EmailServiceClient {
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String url = prefs.getString(KEY_BASE_URL, smartDefault);
-        if (url == null || url.trim().isEmpty() || url.contains("192.168.1.101") || url.contains("10.124.39.155")) return smartDefault;
+        if (url == null || url.trim().isEmpty()
+                || url.contains("192.168.1.100")
+                || url.contains("192.168.1.101")
+                || url.contains("10.124.39.155")) return smartDefault;
         return url.trim().replaceAll("/+$", "");
     }
 
@@ -204,13 +212,46 @@ public class EmailServiceClient {
     }
 
     private static void postJson(String endpoint, JSONObject body, EmailCallback callback) {
+        java.util.List<String> candidates = new java.util.ArrayList<>();
+        candidates.add(endpoint);
+
+        int pathIdx = endpoint.indexOf("/api/");
+        if (pathIdx >= 0) {
+            String apiPath = endpoint.substring(pathIdx);
+            if (isEmulator()) {
+                String emuUrl = EMULATOR_BASE_URL + apiPath;
+                if (!candidates.contains(emuUrl)) candidates.add(emuUrl);
+            } else {
+                String usbUrl = "http://127.0.0.1:3000" + apiPath;
+                String hotspotUrl = "http://192.168.137.1:3000" + apiPath;
+                if (!candidates.contains(usbUrl)) candidates.add(usbUrl);
+                if (!candidates.contains(hotspotUrl)) candidates.add(hotspotUrl);
+            }
+        }
+
+        Exception lastEx = null;
+        for (int i = 0; i < candidates.size(); i++) {
+            try {
+                int connectTimeout = (i == 0) ? 4000 : 2500;
+                sendHttpPost(candidates.get(i), body, connectTimeout, callback);
+                return;
+            } catch (Exception ex) {
+                lastEx = ex;
+            }
+        }
+
+        final String msg = "Email server unreachable (" + (lastEx != null ? lastEx.getMessage() : "Connection failed") + ")";
+        MAIN_HANDLER.post(() -> callback.onComplete(false, msg));
+    }
+
+    private static void sendHttpPost(String endpoint, JSONObject body, int connectTimeoutMs, EmailCallback callback) throws Exception {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(endpoint);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(12000);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(20000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
@@ -257,9 +298,6 @@ public class EmailServiceClient {
                 final String finalErr = err;
                 MAIN_HANDLER.post(() -> callback.onComplete(false, finalErr));
             }
-        } catch (Exception e) {
-            final String msg = "Email server unreachable (" + e.getMessage() + ")";
-            MAIN_HANDLER.post(() -> callback.onComplete(false, msg));
         } finally {
             if (conn != null) conn.disconnect();
         }

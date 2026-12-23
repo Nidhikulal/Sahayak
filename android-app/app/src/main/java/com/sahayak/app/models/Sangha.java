@@ -13,6 +13,7 @@ public class Sangha implements Serializable {
     private String locality;
     private String city;
     private String district;
+    private String pincode;
     private String fullAddress;
     private double latitude = 12.8756;
     private double longitude = 74.8432;
@@ -229,6 +230,14 @@ public class Sangha implements Serializable {
 
     public void setRating(double rating) {
         this.rating = rating;
+    }
+
+    public String getPincode() {
+        return pincode;
+    }
+
+    public void setPincode(String pincode) {
+        this.pincode = pincode;
     }
 
     public int getTotalBeneficiariesHelped() {

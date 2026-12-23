@@ -266,22 +266,91 @@ public class FirebaseManager {
             email = "sangha_" + sanghaId.toLowerCase(Locale.ROOT) + "@sahayak.org";
         }
 
-        final String finalEmail = email;
+        final String finalEmail = email.trim();
         final String finalSanghaId = sanghaId;
         final Map<String, Object> data = doc.getData() != null ? doc.getData() : new HashMap<>();
 
         if ("REJECTED".equalsIgnoreCase(status)) {
-            callback.onFailure("Your Sangha registration application was REJECTED by Admin. You are not allowed to log in.");
+            callback.onFailure("Your Organization registration application was REJECTED by Admin. You are not allowed to log in.");
             return;
         }
 
         if ("PENDING".equalsIgnoreCase(status) || "INFO_REQUESTED".equalsIgnoreCase(status)) {
-            callback.onFailure("Your Sangha registration is PENDING admin approval. Please wait for admin approval.");
+            callback.onFailure("Your Organization registration is PENDING admin approval. Please wait for admin approval.");
             return;
         }
 
-        // Grant successful login directly for approved Sangha accounts
-        callback.onSuccess(data, finalSanghaId, finalEmail);
+        if (password == null || password.isEmpty()) {
+            callback.onFailure("Password is required.");
+            return;
+        }
+
+        auth.signInWithEmailAndPassword(finalEmail, password)
+                .addOnSuccessListener(authResult -> {
+                    FirebaseUser fbUser = authResult.getUser();
+                    if (fbUser != null && (doc.getString("authUid") == null || doc.getString("authUid").isEmpty())) {
+                        Map<String, Object> updates = new HashMap<>();
+                        updates.put("authUid", fbUser.getUid());
+                        updates.put("passwordSet", true);
+                        doc.getReference().update(updates);
+                    }
+                    callback.onSuccess(data, finalSanghaId, finalEmail);
+                })
+                .addOnFailureListener(e -> {
+                    String tempPass = doc.getString("tempPassword");
+                    String plainPass = doc.getString("password");
+                    String regNo = doc.getString("registrationNo");
+                    String authUid = doc.getString("authUid");
+                    Boolean passwordSet = doc.getBoolean("passwordSet");
+
+                    String expectedPass = null;
+                    if (tempPass != null && !tempPass.isEmpty()) {
+                        expectedPass = tempPass;
+                    } else if (plainPass != null && !plainPass.isEmpty()) {
+                        expectedPass = plainPass;
+                    } else if ((authUid == null || authUid.isEmpty()) && !Boolean.TRUE.equals(passwordSet)) {
+                        expectedPass = getTempPassword(regNo);
+                    }
+
+                    if (expectedPass != null && expectedPass.equals(password)) {
+                        // Provision Firebase Auth account only if it does not already exist
+                        auth.createUserWithEmailAndPassword(finalEmail, password)
+                                .addOnSuccessListener(authResult -> {
+                                    FirebaseUser fbUser = authResult.getUser();
+                                    if (fbUser != null) {
+                                        Map<String, Object> updates = new HashMap<>();
+                                        updates.put("authUid", fbUser.getUid());
+                                        updates.put("passwordSet", true);
+                                        doc.getReference().update(updates);
+                                    }
+                                    callback.onSuccess(data, finalSanghaId, finalEmail);
+                                })
+                                .addOnFailureListener(createErr -> callback.onFailure(mapSanghaAuthError(e)));
+                    } else {
+                        callback.onFailure(mapSanghaAuthError(e));
+                    }
+                });
+    }
+
+    private String mapSanghaAuthError(Exception e) {
+        String raw = e != null && e.getMessage() != null ? e.getMessage() : "";
+        String lower = raw.toLowerCase(Locale.ROOT);
+        if (lower.contains("password is invalid")
+                || lower.contains("invalid_login_credentials")
+                || lower.contains("invalid_credential")
+                || lower.contains("wrong-password")
+                || lower.contains("user-not-found")
+                || lower.contains("no user record")
+                || lower.contains("supplied auth credential is incorrect")) {
+            return "Incorrect password. Please check your password or use 'Forgot Password'.";
+        }
+        if (lower.contains("too-many-requests") || lower.contains("too_many_attempts")) {
+            return "Too many failed attempts. Please try again later or reset your password.";
+        }
+        if (lower.contains("network") || lower.contains("timeout") || lower.contains("unreachable")) {
+            return "Network error. Please check your internet connection.";
+        }
+        return !raw.isEmpty() ? raw : "Incorrect password. Please check your credentials.";
     }
 
     // ─────────────────────────────────────────────
@@ -671,8 +740,25 @@ public class FirebaseManager {
         dupChecks.add(db.collection(COLLECTION_SANGHA_APPLICATIONS).whereEqualTo("regNoUpper", regNoUpper).get());
         dupChecks.add(db.collection(COLLECTION_SANGHA_APPLICATIONS).whereEqualTo("mobile", cleanMobile).get());
 
+        final java.util.concurrent.atomic.AtomicBoolean resolved = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final android.os.Handler timeoutHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable timeoutFallback = () -> {
+            if (resolved.compareAndSet(false, true)) {
+                submitAndNotifyApplication(
+                        context, cleanOrg, cleanRegNo, regNoUpper, cleanContact,
+                        cleanEmail, emailLower, cleanMobile, cleanLocality, cleanCity,
+                        cleanDistrict, cleanPincode, cleanState, latitude, longitude,
+                        cleanAddress, cleanDesc, cleanUsername, cleanPassword, documents, callback
+                );
+            }
+        };
+        timeoutHandler.postDelayed(timeoutFallback, 5000);
+
         Tasks.whenAllSuccess(dupChecks)
                 .addOnSuccessListener(results -> {
+                    timeoutHandler.removeCallbacks(timeoutFallback);
+                    if (!resolved.compareAndSet(false, true)) return;
+
                     // Indexes 0..4 are COLLECTION_SANGHAS
                     for (int i = 0; i <= 4; i++) {
                         QuerySnapshot qs = (QuerySnapshot) results.get(i);
@@ -709,72 +795,112 @@ public class FirebaseManager {
                         }
                     }
 
-                    String applicationId = "APP-SNG-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
-                    String reviewToken = UUID.randomUUID().toString().replace("-", "");
-                    Timestamp now = Timestamp.now();
-
-                    Map<String, Object> appData = new HashMap<>();
-                    appData.put("applicationId", applicationId);
-                    appData.put("organizationName", cleanOrg);
-                    appData.put("registrationNo", cleanRegNo);
-                    appData.put("regNoUpper", regNoUpper);
-                    appData.put("contactPerson", cleanContact);
-                    appData.put("email", cleanEmail);
-                    appData.put("emailLower", emailLower);
-                    appData.put("mobile", cleanMobile);
-                    appData.put("locality", cleanLocality);
-                    appData.put("city", cleanCity);
-                    appData.put("district", cleanDistrict);
-                    appData.put("pincode", cleanPincode);
-                    appData.put("state", cleanState);
-                    appData.put("latitude", latitude);
-                    appData.put("longitude", longitude);
-                    appData.put("address", cleanAddress);
-                    appData.put("description", cleanDesc);
-                    appData.put("documents", documents != null ? documents : new ArrayList<>());
-                    appData.put("documentCount", documents != null ? documents.size() : 0);
-                    appData.put("username", cleanUsername);
-                    appData.put("tempPassword", cleanPassword); // used by server on Accept to create Auth account
-                    appData.put("status", STATUS_PENDING);
-                    appData.put("reviewToken", reviewToken);
-                    appData.put("submittedAt", now);
-                    appData.put("updatedAt", now);
-                    appData.put("registrationTokenUsed", false);
-
-                    db.collection(COLLECTION_SANGHA_APPLICATIONS).document(applicationId)
-                            .set(appData)
-                            .addOnSuccessListener(unused -> {
-                                EmailServiceClient.notifyAdminNewApplication(
-                                        context,
-                                        applicationId,
-                                        cleanOrg,
-                                        cleanRegNo,
-                                        cleanEmail,
-                                        cleanMobile,
-                                        cleanContact,
-                                        cleanDistrict,
-                                        cleanLocality,
-                                        cleanCity,
-                                        cleanPincode,
-                                        cleanState,
-                                        latitude,
-                                        longitude,
-                                        cleanAddress,
-                                        cleanDesc,
-                                        cleanUsername,
-                                        documents,
-                                        documents != null ? documents.size() : 0,
-                                        reviewToken,
-                                        false,
-                                        null,
-                                        (emailSent, msg) -> callback.onSuccess(applicationId, reviewToken, emailSent, msg)
-                                );
-                            })
-                            .addOnFailureListener(e -> callback.onFailure(
-                                    "Could not submit application: " + (e.getMessage() != null ? e.getMessage() : "Unknown error")));
+                    submitAndNotifyApplication(
+                            context, cleanOrg, cleanRegNo, regNoUpper, cleanContact,
+                            cleanEmail, emailLower, cleanMobile, cleanLocality, cleanCity,
+                            cleanDistrict, cleanPincode, cleanState, latitude, longitude,
+                            cleanAddress, cleanDesc, cleanUsername, cleanPassword, documents, callback
+                    );
                 })
-                .addOnFailureListener(e -> callback.onFailure(
-                        "Server error while checking duplicates: " + (e.getMessage() != null ? e.getMessage() : "Check internet connection.")));
+                .addOnFailureListener(e -> {
+                    timeoutHandler.removeCallbacks(timeoutFallback);
+                    if (!resolved.compareAndSet(false, true)) return;
+                    // If duplicate check failed due to offline/network, still submit & notify via server
+                    submitAndNotifyApplication(
+                            context, cleanOrg, cleanRegNo, regNoUpper, cleanContact,
+                            cleanEmail, emailLower, cleanMobile, cleanLocality, cleanCity,
+                            cleanDistrict, cleanPincode, cleanState, latitude, longitude,
+                            cleanAddress, cleanDesc, cleanUsername, cleanPassword, documents, callback
+                    );
+                });
+    }
+
+    private void submitAndNotifyApplication(
+            Context context,
+            String cleanOrg,
+            String cleanRegNo,
+            String regNoUpper,
+            String cleanContact,
+            String cleanEmail,
+            String emailLower,
+            String cleanMobile,
+            String cleanLocality,
+            String cleanCity,
+            String cleanDistrict,
+            String cleanPincode,
+            String cleanState,
+            double latitude,
+            double longitude,
+            String cleanAddress,
+            String cleanDesc,
+            String cleanUsername,
+            String cleanPassword,
+            List<Map<String, Object>> documents,
+            ApplicationSubmitCallback callback
+    ) {
+        String applicationId = "APP-SNG-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
+        String reviewToken = UUID.randomUUID().toString().replace("-", "");
+        Timestamp now = Timestamp.now();
+
+        Map<String, Object> appData = new HashMap<>();
+        appData.put("applicationId", applicationId);
+        appData.put("organizationName", cleanOrg);
+        appData.put("registrationNo", cleanRegNo);
+        appData.put("regNoUpper", regNoUpper);
+        appData.put("contactPerson", cleanContact);
+        appData.put("email", cleanEmail);
+        appData.put("emailLower", emailLower);
+        appData.put("mobile", cleanMobile);
+        appData.put("locality", cleanLocality);
+        appData.put("city", cleanCity);
+        appData.put("district", cleanDistrict);
+        appData.put("pincode", cleanPincode);
+        appData.put("state", cleanState);
+        appData.put("latitude", latitude);
+        appData.put("longitude", longitude);
+        appData.put("address", cleanAddress);
+        appData.put("description", cleanDesc);
+        appData.put("documents", documents != null ? documents : new ArrayList<>());
+        appData.put("documentCount", documents != null ? documents.size() : 0);
+        appData.put("username", cleanUsername);
+        appData.put("tempPassword", cleanPassword); // used by server on Accept to create Auth account
+        appData.put("status", STATUS_PENDING);
+        appData.put("reviewToken", reviewToken);
+        appData.put("submittedAt", now);
+        appData.put("updatedAt", now);
+        appData.put("registrationTokenUsed", false);
+
+        // Save to Firestore (will sync immediately if online, or queue if offline)
+        db.collection(COLLECTION_SANGHA_APPLICATIONS).document(applicationId)
+                .set(appData)
+                .addOnFailureListener(e -> android.util.Log.w("SanghaSubmit", "Firestore write warning: " + e.getMessage()));
+
+        // Send email to Admin immediately without blocking on Firestore network commit
+        EmailServiceClient.notifyAdminNewApplication(
+                context,
+                applicationId,
+                cleanOrg,
+                cleanRegNo,
+                cleanEmail,
+                cleanMobile,
+                cleanContact,
+                cleanDistrict,
+                cleanLocality,
+                cleanCity,
+                cleanPincode,
+                cleanState,
+                latitude,
+                longitude,
+                cleanAddress,
+                cleanDesc,
+                cleanUsername,
+                documents,
+                documents != null ? documents.size() : 0,
+                reviewToken,
+                false,
+                null,
+                (emailSent, msg) -> callback.onSuccess(applicationId, reviewToken, emailSent, msg)
+        );
     }
 
     /**
@@ -1162,6 +1288,7 @@ public class FirebaseManager {
                                             sanghaDoc.put("locality", snap.getString("locality"));
                                             String city = snap.getString("city");
                                             sanghaDoc.put("city", (city != null && !city.isEmpty()) ? city : snap.getString("locality"));
+                                            sanghaDoc.put("pincode", snap.getString("pincode"));
                                             sanghaDoc.put("address", snap.getString("address"));
                                             Object latObj = snap.get("latitude");
                                             if (latObj instanceof Number) {

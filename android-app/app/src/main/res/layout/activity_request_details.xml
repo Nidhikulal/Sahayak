@@ -43,6 +43,17 @@
                 android:textColor="@color/white"
                 android:textSize="18sp"
                 android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnRefresh"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Refresh Request Details"
+                android:src="@drawable/ic_refresh"
+                app:tint="@color/white" />
         </RelativeLayout>
 
         <LinearLayout
@@ -73,7 +84,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/poppins"
-                        android:text="Request Rejected by Sangha"
+                        android:text="Request Rejected by Organization"
                         android:textColor="@color/status_rejected"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -147,7 +158,7 @@
                         android:paddingTop="4dp"
                         android:paddingEnd="8dp"
                         android:paddingBottom="4dp"
-                        android:text="Seva Bharathi Sangha"
+                        android:text="Seva Bharathi Organization"
                         android:textColor="@color/sahayak_primary_dark"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -257,6 +268,14 @@
                         android:text="Attached Documents: Marks_Card_Grade9.pdf, Fee_Receipt.jpg"
                         android:textColor="@color/sahayak_text_muted"
                         android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:id="@+id/layoutEvidenceAttachments"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -302,7 +321,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:fontFamily="@font/poppins"
-                        android:text="✓ 2. Forwarded &amp; Assigned to Sangha"
+                        android:text="✓ 2. Forwarded &amp; Assigned to Organization"
                         android:textColor="@color/status_completed"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -343,7 +362,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/poppins"
-                    android:text="[Demo Actions] Simulate Sangha Operations"
+                    android:text="[Demo Actions] Simulate Organization Operations"
                     android:textColor="@color/sahayak_text_secondary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -359,7 +378,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="48dp"
                         android:fontFamily="@font/poppins"
-                        android:text="Simulate Sangha Ground Verification (VERIFIED)"
+                        android:text="Simulate Organization Ground Verification (VERIFIED)"
                         android:textAllCaps="false"
                         android:textColor="@color/white"
                         android:textSize="13sp"

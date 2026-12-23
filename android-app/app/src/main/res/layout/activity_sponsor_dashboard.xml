@@ -81,7 +81,7 @@
                         android:layout_marginTop="4dp"
                         android:fontFamily="@font/poppins"
                         android:lineSpacingExtra="2dp"
-                        android:text="Sponsor funds directly to approved Sanghas. Your contribution supports general community relief or specific verified assistance requests."
+                        android:text="Sponsor funds directly to approved Organizations. Your contribution supports general community relief or specific verified assistance requests."
                         android:textColor="@color/sahayak_text_primary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -93,7 +93,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:fontFamily="@font/poppins"
-                android:text="Verified &amp; Approved Sanghas"
+                android:text="Verified &amp; Approved Organizations"
                 android:textColor="@color/sahayak_text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -103,7 +103,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:fontFamily="@font/poppins"
-                android:text="Only admin-approved local Sanghas are listed below:"
+                android:text="Only admin-approved local Organizations are listed below:"
                 android:textColor="@color/sahayak_text_secondary"
                 android:textSize="12sp" />
 

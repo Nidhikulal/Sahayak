@@ -34,7 +34,7 @@ public class SanghaRepository {
 
     private SanghaRepository() {
         // Pre-populate default approved Sangha fallbacks so routing succeeds instantly even before Firestore sync
-        sanghaList.add(new Sangha(
+        Sangha sng1 = new Sangha(
                 "SNG-001",
                 "Seva Bharathi Community Welfare Trust",
                 "REG-SNG-2021-042",
@@ -49,8 +49,11 @@ public class SanghaRepository {
                 "+91 9812345678",
                 "contact@sevabharathi-mgl.org",
                 User.STATUS_APPROVED
-        ));
-        sanghaList.add(new Sangha(
+        );
+        sng1.setPincode("575002");
+        sanghaList.add(sng1);
+
+        Sangha sng2 = new Sangha(
                 "SNG-002",
                 "BC Road Welfare Sangha",
                 "REG-SNG-2022-109",
@@ -65,7 +68,9 @@ public class SanghaRepository {
                 "+91 9812345679",
                 "bcroad@sahayak.org",
                 User.STATUS_APPROVED
-        ));
+        );
+        sng2.setPincode("574211");
+        sanghaList.add(sng2);
         startRealtimeSync();
     }
 
@@ -94,10 +99,87 @@ public class SanghaRepository {
             FirebaseFirestore.getInstance()
                     .collection("sanghas")
                     .get()
-                    .addOnSuccessListener(this::applySnapshot)
+                    .addOnSuccessListener(query -> {
+                        applySnapshot(query);
+                        mergeApprovedApplications();
+                    })
                     .addOnFailureListener(e -> Log.e(TAG, "Manual refresh of sanghas failed: " + e.getMessage()));
         } catch (Exception e) {
             Log.e(TAG, "Error refreshing sanghas: " + e.getMessage());
+        }
+    }
+
+    private void mergeApprovedApplications() {
+        try {
+            FirebaseFirestore.getInstance()
+                    .collection("sangha_applications")
+                    .get()
+                    .addOnSuccessListener(appQuery -> {
+                        if (appQuery == null || appQuery.isEmpty()) return;
+                        boolean addedAny = false;
+                        synchronized (this) {
+                            for (QueryDocumentSnapshot doc : appQuery) {
+                                String status = doc.getString("status");
+                                if (!User.STATUS_APPROVED.equalsIgnoreCase(status)
+                                        && !"COMPLETED".equalsIgnoreCase(status)) {
+                                    continue;
+                                }
+                                String sanghaId = doc.getString("sanghaId");
+                                if (sanghaId == null || sanghaId.trim().isEmpty()) {
+                                    sanghaId = doc.getId();
+                                }
+                                String email = firstNonEmpty(doc.getString("email"), doc.getString("contactEmail"));
+                                String name = firstNonEmpty(doc.getString("organizationName"), doc.getString("name"));
+                                boolean exists = false;
+                                for (Sangha existing : sanghaList) {
+                                    if (sanghaId.equalsIgnoreCase(existing.getSanghaId())
+                                            || (email != null && email.equalsIgnoreCase(existing.getContactEmail()))
+                                            || (name != null && name.equalsIgnoreCase(existing.getName()))) {
+                                        exists = true;
+                                        break;
+                                    }
+                                }
+                                if (!exists) {
+                                    String reg = doc.getString("registrationNo");
+                                    String loc = doc.getString("locality");
+                                    String city = firstNonEmpty(doc.getString("city"), loc);
+                                    String dist = doc.getString("district");
+                                    String addr = firstNonEmpty(doc.getString("address"), doc.getString("fullAddress"));
+                                    String desc = firstNonEmpty(doc.getString("description"), doc.getString("fullDescription"));
+                                    String mobile = firstNonEmpty(doc.getString("mobile"), doc.getString("contactPhone"));
+                                    String pincode = doc.getString("pincode");
+                                    double lat = parseDoubleField(doc.get("latitude"), 0.0);
+                                    double lng = parseDoubleField(doc.get("longitude"), 0.0);
+
+                                    Sangha s = new Sangha(
+                                            sanghaId,
+                                            name != null ? name : "Sangha Organization",
+                                            reg != null ? reg : "REG-2026",
+                                            loc != null ? loc : "",
+                                            city != null ? city : "Mangaluru",
+                                            dist != null ? dist : "Dakshina Kannada",
+                                            addr != null ? addr : "",
+                                            lat,
+                                            lng,
+                                            desc != null ? desc : "",
+                                            desc != null ? desc : "",
+                                            mobile != null ? mobile : "",
+                                            email != null ? email : "",
+                                            User.STATUS_APPROVED
+                                    );
+                                    s.setPincode(pincode != null ? pincode.trim() : "");
+                                    sanghaList.add(s);
+                                    addedAny = true;
+                                }
+                            }
+                        }
+                        if (addedAny) {
+                            notifyListeners();
+                        }
+                    })
+                    .addOnFailureListener(e -> Log.e(TAG, "Failed to merge approved sangha_applications: " + e.getMessage()));
+        } catch (Exception e) {
+            Log.e(TAG, "Error merging approved applications: " + e.getMessage());
         }
     }
 
@@ -120,9 +202,14 @@ public class SanghaRepository {
             String mobile = firstNonEmpty(doc.getString("mobile"), doc.getString("contactPhone"));
             String email = firstNonEmpty(doc.getString("email"), doc.getString("contactEmail"));
             String status = doc.getString("status");
+            String pincode = doc.getString("pincode");
+            if ((pincode == null || pincode.trim().isEmpty()) && addr != null) {
+                java.util.regex.Matcher pm = java.util.regex.Pattern.compile("\\b(\\d{6})\\b").matcher(addr);
+                if (pm.find()) pincode = pm.group(1);
+            }
 
-            double lat = parseDoubleField(doc.get("latitude"), 12.8756);
-            double lng = parseDoubleField(doc.get("longitude"), 74.8432);
+            double lat = parseDoubleField(doc.get("latitude"), 0.0);
+            double lng = parseDoubleField(doc.get("longitude"), 0.0);
 
             Sangha s = new Sangha(
                     id,
@@ -140,6 +227,7 @@ public class SanghaRepository {
                     email != null ? email : "",
                     status != null ? status : User.STATUS_APPROVED
             );
+            s.setPincode(pincode != null ? pincode.trim() : "");
             updated.add(s);
         }
 
@@ -234,7 +322,11 @@ public class SanghaRepository {
     public synchronized List<Sangha> getApprovedSanghas() {
         List<Sangha> approved = new ArrayList<>();
         for (Sangha s : sanghaList) {
-            if (User.STATUS_APPROVED.equalsIgnoreCase(s.getApprovalStatus())) {
+            String st = s.getApprovalStatus();
+            if (st == null || st.trim().isEmpty()
+                    || User.STATUS_APPROVED.equalsIgnoreCase(st)
+                    || "COMPLETED".equalsIgnoreCase(st)
+                    || "ACTIVE".equalsIgnoreCase(st)) {
                 approved.add(s);
             }
         }

@@ -17,9 +17,11 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.sahayak.app.R;
 import com.sahayak.app.citizen.AssistanceRequest;
+import com.sahayak.app.citizen.MockRequestRepository;
 import com.sahayak.app.citizen.RequestDetailsActivity;
 import com.sahayak.app.citizen.RequestStatus;
 import com.sahayak.app.data.FirebaseManager;
+import com.sahayak.app.data.SanghaRepository;
 import com.sahayak.app.data.SessionManager;
 import com.sahayak.app.models.Donation;
 import com.sahayak.app.models.Sangha;
@@ -53,6 +55,8 @@ public class SanghaDashboardActivity extends AppCompatActivity {
     private TextView tvTotalAssignedCount, tvPendingVerificationCount, tvApprovedCount, tvInProgressCount, tvCompletedCount;
     private TextView tvTotalSponsorshipsAmount;
 
+    private final MockRequestRepository.RequestListListener requestsListener = this::loadDashboardData;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -72,10 +76,23 @@ public class SanghaDashboardActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        MockRequestRepository.addListener(requestsListener);
+        MockRequestRepository.startRealtimeSync();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        MockRequestRepository.removeListener(requestsListener);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (validateSessionAndApproval()) {
-            loadDashboardData();
+            MockRequestRepository.refreshFromFirestore(this::loadDashboardData);
         }
     }
 
@@ -126,6 +143,19 @@ public class SanghaDashboardActivity extends AppCompatActivity {
         tvInProgressCount = findViewById(R.id.tvInProgressCount);
         tvCompletedCount = findViewById(R.id.tvCompletedCount);
         tvTotalSponsorshipsAmount = findViewById(R.id.tvTotalSponsorshipsAmount);
+
+        View refresh = findViewById(R.id.btnRefreshDashboard);
+        if (refresh != null) {
+            refresh.setOnClickListener(v -> {
+                refresh.setEnabled(false);
+                SanghaRepository.getInstance().refreshFromFirebase();
+                MockRequestRepository.refreshFromFirestore(() -> {
+                    refresh.setEnabled(true);
+                    loadDashboardData();
+                    Toast.makeText(SanghaDashboardActivity.this, "Dashboard refreshed", Toast.LENGTH_SHORT).show();
+                });
+            });
+        }
 
         View logout = findViewById(R.id.btnLogout);
         if (logout != null) {

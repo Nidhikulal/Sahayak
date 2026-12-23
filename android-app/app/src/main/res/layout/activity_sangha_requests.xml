@@ -37,6 +37,17 @@
             android:textColor="@color/white"
             android:textSize="18sp"
             android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnRefresh"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Refresh Requests"
+            android:src="@drawable/ic_refresh"
+            app:tint="@color/white" />
     </RelativeLayout>
 
     <!-- List and Empty State Frame -->

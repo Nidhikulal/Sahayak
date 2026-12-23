@@ -1,57 +1,128 @@
 package com.sahayak.app.citizen;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.firestore.QuerySnapshot;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Singleton repository for {@link AssistanceRequest} objects.
  * Persists all beneficiary requests and location data in Firebase Firestore collection "beneficiary_requests".
- * Automatically routes requests to the geographically nearest Sangha and handles automatic cascading forwarding on rejection.
+ * Uses real-time Firestore snapshot sync + explicit refresh so requests and updates appear immediately for both Citizens and Sanghas.
  */
 public final class MockRequestRepository {
 
     private static final String TAG = "MockRequestRepo";
     private static final List<AssistanceRequest> requests = new ArrayList<>();
+    private static final List<RequestListListener> listeners = new CopyOnWriteArrayList<>();
+    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private static ListenerRegistration snapshotRegistration;
 
-    static {
-        // Sync from Firebase Firestore collection "beneficiary_requests" on startup
-        syncFromFirestore();
+    public interface RequestListListener {
+        void onRequestsUpdated();
     }
 
-    private static void syncFromFirestore() {
+    static {
+        // Start real-time Firestore sync on startup
+        startRealtimeSync();
+    }
+
+    public static void addListener(RequestListListener listener) {
+        if (listener != null && !listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+    }
+
+    public static void removeListener(RequestListListener listener) {
+        if (listener != null) {
+            listeners.remove(listener);
+        }
+    }
+
+    private static void notifyListeners() {
+        mainHandler.post(() -> {
+            for (RequestListListener listener : listeners) {
+                listener.onRequestsUpdated();
+            }
+        });
+    }
+
+    public static synchronized void startRealtimeSync() {
+        if (snapshotRegistration != null) return;
+        try {
+            snapshotRegistration = FirebaseFirestore.getInstance()
+                    .collection("beneficiary_requests")
+                    .addSnapshotListener((query, error) -> {
+                        if (error != null) {
+                            Log.e(TAG, "Firestore beneficiary_requests listener failed: " + error.getMessage());
+                            return;
+                        }
+                        if (query != null) {
+                            applySnapshot(query);
+                        }
+                    });
+        } catch (Exception e) {
+            Log.e(TAG, "Error starting real-time sync: " + e.getMessage());
+        }
+    }
+
+    public static void refreshFromFirestore(Runnable onComplete) {
+        startRealtimeSync();
         try {
             FirebaseFirestore.getInstance()
                     .collection("beneficiary_requests")
                     .get()
                     .addOnSuccessListener(query -> {
-                        for (QueryDocumentSnapshot doc : query) {
-                            AssistanceRequest r = doc.toObject(AssistanceRequest.class);
-                            if (r != null && r.requestId != null) {
-                                boolean found = false;
-                                for (int i = 0; i < requests.size(); i++) {
-                                    if (requests.get(i).requestId.equals(r.requestId)) {
-                                        requests.set(i, r);
-                                        found = true;
-                                        break;
-                                    }
-                                }
-                                if (!found) {
-                                    requests.add(0, r);
-                                }
-                            }
-                        }
-                        Log.d(TAG, "Synced " + query.size() + " requests from Firestore beneficiary_requests.");
+                        applySnapshot(query);
+                        if (onComplete != null) mainHandler.post(onComplete);
                     })
-                    .addOnFailureListener(e -> Log.e(TAG, "Failed to sync from Firestore beneficiary_requests: " + e.getMessage()));
+                    .addOnFailureListener(e -> {
+                        Log.e(TAG, "Failed to refresh beneficiary_requests: " + e.getMessage());
+                        if (onComplete != null) mainHandler.post(onComplete);
+                    });
         } catch (Exception e) {
-            Log.e(TAG, "Error in syncFromFirestore: " + e.getMessage());
+            Log.e(TAG, "Error in refreshFromFirestore: " + e.getMessage());
+            if (onComplete != null) mainHandler.post(onComplete);
         }
+    }
+
+    private static void applySnapshot(QuerySnapshot query) {
+        if (query == null) return;
+        synchronized (MockRequestRepository.class) {
+            for (QueryDocumentSnapshot doc : query) {
+                AssistanceRequest r = doc.toObject(AssistanceRequest.class);
+                if (r == null) continue;
+                if (r.requestId == null || r.requestId.trim().isEmpty()) {
+                    r.requestId = doc.getId();
+                }
+                if ("REQ-DEMO-INIT".equalsIgnoreCase(r.requestId)) {
+                    continue;
+                }
+                boolean found = false;
+                for (int i = 0; i < requests.size(); i++) {
+                    if (Objects.equals(requests.get(i).requestId, r.requestId)) {
+                        requests.set(i, r);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    requests.add(0, r);
+                }
+            }
+            requests.sort((a, b) -> Long.compare(b.createdAt, a.createdAt));
+        }
+        Log.d(TAG, "Synced " + query.size() + " requests from Firestore beneficiary_requests.");
+        notifyListeners();
     }
 
     private MockRequestRepository() {}
@@ -155,12 +226,13 @@ public final class MockRequestRepository {
             request.assignmentHistory.add("Assigned to " + match.sanghaName + " (" + String.format(java.util.Locale.US, "%.1f", match.distanceKm) + " km)");
         } else {
             request.assignedSanghaId = null;
-            request.assignedSanghaName = "No Sangha Available";
+            request.assignedSanghaName = "No Organization Available";
             request.status = RequestStatus.SUBMITTED;
-            request.assignmentHistory.add("No nearby eligible Sangha available.");
+            request.assignmentHistory.add("No nearby eligible Organization available.");
         }
 
         requests.add(0, request);
+        notifyListeners();
 
         // Save complete beneficiary details and location info to Firebase Firestore collection "beneficiary_requests"
         try {
@@ -224,15 +296,15 @@ public final class MockRequestRepository {
                     if (request.assignmentHistory == null) request.assignmentHistory = new ArrayList<>();
                     request.assignmentHistory.add("Forwarded to " + nextMatch.sanghaName + " (" + String.format(java.util.Locale.US, "%.1f", nextMatch.distanceKm) + " km) after rejection.");
                 } else {
-                    // No eligible Sanghas remain
-                    request.status = "No Sangha Available";
+                    // No eligible Organizations remain
+                    request.status = "No Organization Available";
                     request.assignedSanghaId = null;
-                    request.assignedSanghaName = "No Eligible Sangha Available";
+                    request.assignedSanghaName = "No Eligible Organization Available";
                     if (note != null) {
                         request.rejectionReason = note;
                     }
                     if (request.assignmentHistory == null) request.assignmentHistory = new ArrayList<>();
-                    request.assignmentHistory.add("All eligible Sanghas rejected this request.");
+                    request.assignmentHistory.add("All eligible Organizations rejected this request.");
                 }
             } else {
                 request.status = status;
@@ -241,6 +313,7 @@ public final class MockRequestRepository {
                 }
             }
             request.updatedAt = System.currentTimeMillis();
+            notifyListeners();
 
             // Persist status update and assignment/forwarding history to Firebase Firestore collection "beneficiary_requests"
             try {

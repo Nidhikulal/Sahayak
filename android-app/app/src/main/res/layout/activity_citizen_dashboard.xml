@@ -245,7 +245,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="@font/poppins"
-                            android:text="Financial contributions to verified Sanghas"
+                            android:text="Financial contributions to verified Organizations"
                             android:textColor="@color/sahayak_text_secondary"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -263,7 +263,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:fontFamily="@font/poppins"
-                    android:text="Contribute funds directly to approved Sanghas for general welfare activities or specific verified assistance requests."
+                    android:text="Contribute funds directly to approved Organizations for general welfare activities or specific verified assistance requests."
                     android:textColor="@color/sahayak_text_secondary"
                     android:textSize="13sp" />
             </LinearLayout>

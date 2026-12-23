@@ -351,12 +351,23 @@ public class SanghaFundsActivity extends AppCompatActivity {
         if ("All Types".equalsIgnoreCase(currentTypeFilter) || "Expenses".equalsIgnoreCase(currentTypeFilter)) {
             for (SanghaExpense exp : expenses) {
                 if (!matchesCategory(exp.getServiceCategory(), exp.getPurpose())) continue;
-                if (!matchesSearch(null, exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())) continue;
+                if (!matchesSearch(exp.getBeneficiaryName(), exp.getPurpose(), exp.getTransactionRef(), exp.getRequestId())) continue;
+                StringBuilder detail2 = new StringBuilder();
+                if (exp.getBeneficiaryName() != null && !exp.getBeneficiaryName().trim().isEmpty()) {
+                    detail2.append("Beneficiary: ").append(exp.getBeneficiaryName().trim());
+                }
+                if (exp.getRequestId() != null && !exp.getRequestId().trim().isEmpty()) {
+                    if (detail2.length() > 0) detail2.append(" | ");
+                    detail2.append("Request ID: ").append(exp.getRequestId().trim());
+                }
+                if (detail2.length() == 0) {
+                    detail2.append("Operational Expense");
+                }
                 items.add(new TransactionItem(
                         "Expense Incurred",
                         "-₹" + String.format(Locale.US, "%,.0f", exp.getAmount()),
                         "Purpose: " + (exp.getPurpose() != null ? exp.getPurpose() : ""),
-                        exp.getRequestId() != null && !exp.getRequestId().isEmpty() ? "Request ID: " + exp.getRequestId() : "Operational Expense",
+                        detail2.toString(),
                         exp.getServiceCategory() != null ? exp.getServiceCategory() : "General",
                         exp.getExpenseDate(),
                         exp.getTransactionRef() != null ? exp.getTransactionRef() : "N/A",
@@ -600,8 +611,12 @@ public class SanghaFundsActivity extends AppCompatActivity {
         actvCategory.setAdapter(adapter);
         layout.addView(actvCategory);
 
+        final EditText etBeneficiaryName = new EditText(this);
+        etBeneficiaryName.setHint("Beneficiary Name *");
+        layout.addView(etBeneficiaryName);
+
         final EditText etReqId = new EditText(this);
-        etReqId.setHint("Beneficiary / Request ID (Optional)");
+        etReqId.setHint("Request ID (Optional)");
         layout.addView(etReqId);
 
         final EditText etRef = new EditText(this);
@@ -613,10 +628,11 @@ public class SanghaFundsActivity extends AppCompatActivity {
             String amtStr = etAmount.getText().toString().trim();
             String purpose = etPurpose.getText().toString().trim();
             String cat = actvCategory.getText().toString().trim();
+            String beneficiaryName = etBeneficiaryName.getText().toString().trim();
             String reqId = etReqId.getText().toString().trim();
             String ref = etRef.getText().toString().trim();
 
-            if (amtStr.isEmpty() || purpose.isEmpty() || cat.isEmpty() || ref.isEmpty()) {
+            if (amtStr.isEmpty() || purpose.isEmpty() || cat.isEmpty() || beneficiaryName.isEmpty() || ref.isEmpty()) {
                 Toast.makeText(this, "Required fields cannot be empty.", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -632,6 +648,7 @@ public class SanghaFundsActivity extends AppCompatActivity {
                         reqId.isEmpty() ? null : reqId,
                         ref
                 );
+                expense.setBeneficiaryName(beneficiaryName);
                 sanghaRepository.addExpense(expense);
                 loadFinancialDataFromFirebase();
                 Toast.makeText(this, "Expense recorded & synced to Firebase!", Toast.LENGTH_SHORT).show();

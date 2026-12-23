@@ -70,7 +70,9 @@ public class RequestSponsorshipActivity extends AppCompatActivity {
         List<AssistanceRequest> acceptedRequests = new ArrayList<>();
         if (allAssigned != null) {
             for (AssistanceRequest r : allAssigned) {
-                if (r != null && r.status != null && !RequestStatus.REJECTED.equalsIgnoreCase(r.status) && !"No Sangha Available".equalsIgnoreCase(r.status)) {
+                if (r != null && r.status != null && !RequestStatus.REJECTED.equalsIgnoreCase(r.status)
+                        && !"No Sangha Available".equalsIgnoreCase(r.status)
+                        && !"No Organization Available".equalsIgnoreCase(r.status)) {
                     acceptedRequests.add(r);
                 }
             }

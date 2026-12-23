@@ -8,6 +8,7 @@ public class SanghaExpense implements Serializable {
     private double amount;
     private String purpose;
     private String serviceCategory;
+    private String beneficiaryName;
     private String requestId;
     private String transactionRef;
     private long expenseDate;
@@ -65,6 +66,14 @@ public class SanghaExpense implements Serializable {
 
     public void setServiceCategory(String serviceCategory) {
         this.serviceCategory = serviceCategory;
+    }
+
+    public String getBeneficiaryName() {
+        return beneficiaryName;
+    }
+
+    public void setBeneficiaryName(String beneficiaryName) {
+        this.beneficiaryName = beneficiaryName;
     }
 
     public String getRequestId() {

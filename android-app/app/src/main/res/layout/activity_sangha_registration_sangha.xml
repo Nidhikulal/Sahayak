@@ -45,7 +45,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/poppins_bold"
-                    android:text="Complete Sangha Setup"
+                    android:text="Complete Organization Setup"
                     android:textColor="@color/white"
                     android:textSize="20sp" />
 

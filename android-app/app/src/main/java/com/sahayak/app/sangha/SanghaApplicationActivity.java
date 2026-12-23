@@ -10,6 +10,8 @@ import android.location.Address;
 import android.location.Geocoder;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Patterns;
@@ -30,19 +32,17 @@ import androidx.core.content.ContextCompat;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationServices;
-import com.google.android.gms.location.Priority;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.sahayak.app.R;
 import com.sahayak.app.data.FirebaseManager;
+import com.sahayak.app.data.LocationHelper;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Sangha Verification Application Form.
@@ -75,10 +75,16 @@ public class SanghaApplicationActivity extends AppCompatActivity {
     private double selectedLongitude = 0.0;
     private String selectedState = "";
 
-    private final ActivityResultLauncher<String> locationPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
-                if (isGranted) {
-                    fetchCurrentGpsLocation(null);
+    private TextView activePickedPinView;
+    private final Handler pasteHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingPasteRunnable;
+
+    private final ActivityResultLauncher<String[]> locationPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                Boolean fine = result.get(Manifest.permission.ACCESS_FINE_LOCATION);
+                Boolean coarse = result.get(Manifest.permission.ACCESS_COARSE_LOCATION);
+                if (Boolean.TRUE.equals(fine) || Boolean.TRUE.equals(coarse)) {
+                    fetchCurrentGpsLocation(activePickedPinView);
                 } else {
                     Toast.makeText(this, "Location permission is required for auto-detecting GPS location.", Toast.LENGTH_SHORT).show();
                 }
@@ -167,6 +173,7 @@ public class SanghaApplicationActivity extends AppCompatActivity {
                 .create();
 
         TextView tvPickedPin = dialogView.findViewById(R.id.tvPickedPin);
+        activePickedPinView = tvPickedPin;
         EditText etMapSearch = dialogView.findViewById(R.id.etMapSearch);
         EditText etPasteLink = dialogView.findViewById(R.id.etPasteLink);
 
@@ -186,8 +193,13 @@ public class SanghaApplicationActivity extends AppCompatActivity {
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
                 @Override
                 public void afterTextChanged(Editable s) {
-                    if (s != null && s.length() > 3) {
-                        parseAndSetPastedLocation(s.toString().trim(), tvPickedPin);
+                    if (pendingPasteRunnable != null) {
+                        pasteHandler.removeCallbacks(pendingPasteRunnable);
+                    }
+                    String raw = s != null ? s.toString().trim() : "";
+                    if (raw.length() > 3) {
+                        pendingPasteRunnable = () -> parseAndSetPastedLocation(raw, tvPickedPin);
+                        pasteHandler.postDelayed(pendingPasteRunnable, 450);
                     }
                 }
             });
@@ -219,85 +231,92 @@ public class SanghaApplicationActivity extends AppCompatActivity {
 
     private void parseAndSetPastedLocation(String raw, TextView tvPickedPin) {
         if (raw == null || raw.trim().isEmpty()) return;
+        if (tvPickedPin != null) {
+            tvPickedPin.setText("Resolving location link...");
+        }
+        LocationHelper.resolvePastedLocation(this, raw, new LocationHelper.LocationCallback() {
+            @Override
+            public void onSuccess(LocationHelper.LocationResult result) {
+                applyLocationResult(result, tvPickedPin);
+            }
 
-        Matcher matcher = Pattern.compile("(-?\\d+\\.\\d+)[\\s,]+(-?\\d+\\.\\d+)").matcher(raw);
-        if (matcher.find() && matcher.group(1) != null && matcher.group(2) != null) {
-            try {
-                double lat = Double.parseDouble(matcher.group(1));
-                double lng = Double.parseDouble(matcher.group(2));
-                resolveAndSetAddressFromCoords(lat, lng, tvPickedPin);
-                return;
-            } catch (Exception ignored) {}
-        }
-
-        String cleanQuery = raw;
-        if (cleanQuery.contains("http://") || cleanQuery.contains("https://")) {
-            cleanQuery = cleanQuery.replaceAll("https?://\\S+", "").trim();
-        }
-        if (!cleanQuery.isEmpty()) {
-            searchLocationByName(cleanQuery, tvPickedPin);
-        }
+            @Override
+            public void onFailure(String errorMessage) {
+                if (tvPickedPin != null) {
+                    tvPickedPin.setText("Could not resolve link");
+                }
+                Toast.makeText(SanghaApplicationActivity.this, errorMessage, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void searchLocationByName(String query, TextView tvPickedPin) {
-        try {
-            Geocoder geocoder = new Geocoder(this, Locale.getDefault());
-            List<Address> addresses = geocoder.getFromLocationName(query, 5);
-            if (addresses != null && !addresses.isEmpty()) {
-                Address addr = addresses.get(0);
-                populateAddressFieldsFromAddress(addr, tvPickedPin);
-                Toast.makeText(this, "Location found & address populated!", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, "Could not resolve address for \"" + query + "\". Try adding city name.", Toast.LENGTH_LONG).show();
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "Search error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        if (tvPickedPin != null) {
+            tvPickedPin.setText("Searching \"" + query + "\"...");
         }
+        LocationHelper.searchByName(this, query, new LocationHelper.LocationCallback() {
+            @Override
+            public void onSuccess(LocationHelper.LocationResult result) {
+                applyLocationResult(result, tvPickedPin);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                if (tvPickedPin != null) {
+                    tvPickedPin.setText("Location not found");
+                }
+                Toast.makeText(SanghaApplicationActivity.this, errorMessage, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void fetchCurrentGpsLocation(TextView tvPickedPin) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION);
+        activePickedPinView = tvPickedPin;
+        if (!LocationHelper.hasLocationPermission(this)) {
+            locationPermissionLauncher.launch(new String[]{
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+            });
             return;
         }
 
+        if (tvPickedPin != null) {
+            tvPickedPin.setText("Detecting current GPS location...");
+        }
         Toast.makeText(this, "Fetching high-accuracy GPS coordinates...", Toast.LENGTH_SHORT).show();
 
-        fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
-                .addOnSuccessListener(location -> {
-                    if (location != null) {
-                        double lat = location.getLatitude();
-                        double lng = location.getLongitude();
-                        resolveAndSetAddressFromCoords(lat, lng, tvPickedPin);
-                    } else {
-                        fusedLocationClient.getLastLocation().addOnSuccessListener(lastLoc -> {
-                            if (lastLoc != null) {
-                                resolveAndSetAddressFromCoords(lastLoc.getLatitude(), lastLoc.getLongitude(), tvPickedPin);
-                            } else {
-                                Toast.makeText(this, "GPS location unavailable. Please ensure location services are enabled or search manually.", Toast.LENGTH_LONG).show();
-                            }
-                        });
-                    }
-                })
-                .addOnFailureListener(e ->
-                        Toast.makeText(this, "Could not get GPS location: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+        LocationHelper.fetchCurrentLocation(this, fusedLocationClient, new LocationHelper.LocationCallback() {
+            @Override
+            public void onSuccess(LocationHelper.LocationResult result) {
+                applyLocationResult(result, tvPickedPin);
+            }
+
+            @Override
+            public void onFailure(String errorMessage) {
+                if (tvPickedPin != null) {
+                    tvPickedPin.setText("GPS unavailable");
+                }
+                Toast.makeText(SanghaApplicationActivity.this, errorMessage, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
-    private void resolveAndSetAddressFromCoords(double lat, double lng, TextView tvPickedPin) {
-        try {
-            Geocoder geocoder = new Geocoder(this, Locale.getDefault());
-            List<Address> addresses = geocoder.getFromLocation(lat, lng, 1);
-            if (addresses != null && !addresses.isEmpty()) {
-                Address addr = addresses.get(0);
-                populateAddressFieldsFromAddress(addr, tvPickedPin);
-            } else {
-                String summary = String.format(Locale.US, "GPS: %.4f N, %.4f E", lat, lng);
-                if (tvPickedPin != null) tvPickedPin.setText(summary);
+    private void applyLocationResult(LocationHelper.LocationResult result, TextView tvPickedPin) {
+        if (result == null) return;
+        if (result.latitude != 0.0 || result.longitude != 0.0) {
+            selectedLatitude = result.latitude;
+            selectedLongitude = result.longitude;
+        }
+        if (result.address != null) {
+            populateAddressFieldsFromAddress(result.address, tvPickedPin);
+        } else {
+            if (tvPickedPin != null) {
+                tvPickedPin.setText("Pinned: " + result.displayLabel);
             }
-        } catch (Exception e) {
-            String coordsStr = String.format(Locale.US, "%.4f N, %.4f E", lat, lng);
-            if (tvPickedPin != null) tvPickedPin.setText("Pinned GPS: " + coordsStr);
-            Toast.makeText(this, "GPS Coords: " + coordsStr, Toast.LENGTH_SHORT).show();
+            if (btnSelectLocationOnMap != null) {
+                btnSelectLocationOnMap.setText(String.format(Locale.US, "Location Pinned (%.4f, %.4f) ✓", selectedLatitude, selectedLongitude));
+            }
+            Toast.makeText(this, "Coordinates captured: " + result.displayLabel, Toast.LENGTH_SHORT).show();
         }
     }
 

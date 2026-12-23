@@ -3,6 +3,7 @@ package com.sahayak.app.citizen;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class AssistanceRequest implements Serializable {
     public String requestId;
@@ -35,6 +36,7 @@ public class AssistanceRequest implements Serializable {
     public long lastForwardedAt = 0L;
     public List<String> assignmentHistory = new ArrayList<>();
     public List<String> evidenceDocuments = new ArrayList<>();
+    public List<Map<String, Object>> evidenceAttachments = new ArrayList<>();
     public long createdAt;            // millis
     public long updatedAt;
     public double targetAmount;       // For sponsorship
@@ -47,6 +49,7 @@ public class AssistanceRequest implements Serializable {
         this.rejectedSanghaIds = new ArrayList<>();
         this.assignmentHistory = new ArrayList<>();
         this.evidenceDocuments = new ArrayList<>();
+        this.evidenceAttachments = new ArrayList<>();
     }
 
     public String getFormattedAddress() {

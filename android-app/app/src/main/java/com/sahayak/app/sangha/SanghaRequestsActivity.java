@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.sahayak.app.R;
 import com.sahayak.app.citizen.AssistanceRequest;
+import com.sahayak.app.citizen.MockRequestRepository;
 import com.sahayak.app.citizen.RequestDetailsActivity;
 import com.sahayak.app.citizen.RequestStatus;
 import com.sahayak.app.sangha.data.SanghaDataRepository;
@@ -35,6 +36,8 @@ public class SanghaRequestsActivity extends AppCompatActivity {
     private RecyclerView rvRequests;
     private View layoutEmpty;
     private TextView tvTitle;
+
+    private final MockRequestRepository.RequestListListener requestsListener = this::loadRequests;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +62,18 @@ public class SanghaRequestsActivity extends AppCompatActivity {
                 btnBack.setOnClickListener(v -> finish());
             }
 
+            View btnRefresh = findViewById(R.id.btnRefresh);
+            if (btnRefresh != null) {
+                btnRefresh.setOnClickListener(v -> {
+                    btnRefresh.setEnabled(false);
+                    MockRequestRepository.refreshFromFirestore(() -> {
+                        btnRefresh.setEnabled(true);
+                        loadRequests();
+                        Toast.makeText(SanghaRequestsActivity.this, "Requests refreshed", Toast.LENGTH_SHORT).show();
+                    });
+                });
+            }
+
             rvRequests = findViewById(R.id.rvRequests);
             layoutEmpty = findViewById(R.id.layoutEmpty);
             if (rvRequests != null) {
@@ -74,13 +89,28 @@ public class SanghaRequestsActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        MockRequestRepository.addListener(requestsListener);
+        MockRequestRepository.startRealtimeSync();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        MockRequestRepository.removeListener(requestsListener);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
-        try {
-            loadRequests();
-        } catch (Exception e) {
-            Log.e(TAG, "Error in onResume: " + e.getMessage());
-        }
+        MockRequestRepository.refreshFromFirestore(() -> {
+            try {
+                loadRequests();
+            } catch (Exception e) {
+                Log.e(TAG, "Error in onResume: " + e.getMessage());
+            }
+        });
     }
 
     private void loadRequests() {
@@ -184,9 +214,9 @@ public class SanghaRequestsActivity extends AppCompatActivity {
             if (holder.tvAssignedSangha != null) {
                 holder.tvAssignedSangha.setVisibility(View.VISIBLE);
                 if (r.assignedSanghaName != null && !r.assignedSanghaName.isEmpty()) {
-                    holder.tvAssignedSangha.setText("Assigned Sangha: " + r.assignedSanghaName);
+                    holder.tvAssignedSangha.setText("Assigned Organization: " + r.assignedSanghaName);
                 } else {
-                    holder.tvAssignedSangha.setText("Awaiting Sangha Assignment");
+                    holder.tvAssignedSangha.setText("Awaiting Organization Assignment");
                 }
             }
 

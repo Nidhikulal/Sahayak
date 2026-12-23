@@ -52,7 +52,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:fontFamily="@font/poppins"
-            android:text="Karuna Social Support &amp; Care Sangha"
+            android:text="Karuna Social Support &amp; Care Organization"
             android:textColor="@color/sahayak_text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />

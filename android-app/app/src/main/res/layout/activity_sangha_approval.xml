@@ -36,7 +36,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:fontFamily="@font/poppins"
-                android:text="Sangha Registration Under Review"
+                android:text="Organization Registration Under Review"
                 android:textColor="@color/white"
                 android:textSize="22sp"
                 android:textStyle="bold" />
@@ -91,7 +91,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:fontFamily="@font/poppins"
-                    android:text="Janata Seva Sangha"
+                    android:text="Janata Seva Organization"
                     android:textColor="@color/sahayak_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -138,7 +138,7 @@
                     android:layout_marginTop="6dp"
                     android:fontFamily="@font/poppins"
                     android:lineSpacingExtra="3dp"
-                    android:text="Your Sangha registration has been submitted and is currently being verified by Sahayak Administration.\n\nRestricted features (such as receiving assistance requests and accepting sponsorships) will be activated as soon as your account is approved."
+                    android:text="Your Organization registration has been submitted and is currently being verified by Sahayak Administration.\n\nRestricted features (such as receiving assistance requests and accepting sponsorships) will be activated as soon as your account is approved."
                     android:textColor="@color/sahayak_text_secondary"
                     android:textSize="13sp" />
 

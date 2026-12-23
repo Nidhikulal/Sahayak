@@ -193,7 +193,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:fontFamily="@font/poppins"
-                android:text="Enter the actual location where the beneficiary resides for Sangha ground verification:"
+                android:text="Enter the actual location where the beneficiary resides for Organization ground verification:"
                 android:textColor="@color/sahayak_text_secondary"
                 android:textSize="12sp" />
 
@@ -418,7 +418,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:fontFamily="@font/poppins"
-                android:text="Attach photographs, medical receipts, or income certificates to assist Sangha verification:"
+                android:text="Attach photographs, medical receipts, or income certificates to assist Organization verification:"
                 android:textColor="@color/sahayak_text_secondary"
                 android:textSize="12sp" />
 

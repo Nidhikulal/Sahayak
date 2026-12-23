@@ -53,7 +53,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:fontFamily="@font/poppins"
-                    android:text="Sangha Portal"
+                    android:text="Organization Portal"
                     android:textColor="@color/white"
                     android:textSize="24sp"
                     android:textStyle="bold" />
@@ -91,7 +91,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/poppins"
-                    android:text="Sign In to Sangha Account"
+                    android:text="Sign In to Organization Account"
                     android:textColor="@color/sahayak_primary"
                     android:textSize="18sp"
                     android:textStyle="bold" />

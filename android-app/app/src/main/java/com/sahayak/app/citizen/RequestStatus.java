@@ -16,7 +16,7 @@ public final class RequestStatus {
         if (status == null) return "Unknown";
         switch (status) {
             case SUBMITTED: return "Submitted";
-            case ASSIGNED: return "Sent to Sangha";
+            case ASSIGNED: return "Sent to Organization";
             case UNDER_VERIFICATION: return "Under verification";
             case VERIFIED: return "Verified";
             case REJECTED: return "Rejected";
